@@ -1,0 +1,3 @@
+[submodule "src/fluidchen_cpp"]
+	path = src/fluidchen_cpp
+	url = https://gitlab.lrz.de/00000000014C392F/group-f-cfd-lab

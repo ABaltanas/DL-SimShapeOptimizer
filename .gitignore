@@ -1,0 +1,25 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C++ build artifacts and binaries
+build/
+bin/
+*.o
+*.a
+*.out
+
+# Data and Neural Network weights (DO NOT TRACK)
+data/DeepLearning/raw/*
+data/DeepLearning/generated/*
+data/DeepLearning/weights/*
+!data/**/.gitkeep
+
+# IDEs and OS files
+.vscode/
+.idea/
+.DS_Store
+.gemini
+GEMINI.md
+AGENTS.md

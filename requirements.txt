@@ -1,0 +1,7 @@
+numpy
+torch
+scipy
+shapely
+scikit-image
+cma
+mpi4py
