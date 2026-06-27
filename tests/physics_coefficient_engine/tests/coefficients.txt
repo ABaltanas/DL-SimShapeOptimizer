@@ -1,0 +1,16 @@
+=== Drag Coefficient (Cd) Calculation Summary ===
+run_1: Cd = 2.316409
+run_2: Cd = 4.071458
+run_3: Cd = 6.338169
+run_4: Cd = 2.246394
+run_5: Cd = 2.323511
+run_6: Cd = 1.920737
+run_7: Cd = 19.194440
+run_8: Cd = 4.004753
+run_9: Cd = 3.129600
+run_10: Cd = Error: Missing case .dat
+run_11: Cd = 14.088993
+run_12: Cd = 3.420970
+run_13: Cd = 5.770017
+run_14: Cd = 9.301928
+run_15: Cd = 40.624146

@@ -1,5 +1,6 @@
 import sys
 import os
+import shutil
 import unittest
 import numpy as np
 import matplotlib.pyplot as plt
@@ -18,16 +19,35 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 from src.aerodynamic_optimizer.geometry_engine.GeometryEngine import GeometryEngine
 
 class TestGeometryEngineNodes(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        """Clean the tmp/run_workspaces folder and initialize run counter."""
+        cls.workspaces_dir = os.path.abspath(
+            os.path.join(os.path.dirname(__file__), "..", "..", "tmp", "run_workspaces")
+        )
+        if os.path.exists(cls.workspaces_dir):
+            try:
+                shutil.rmtree(cls.workspaces_dir)
+            except Exception as e:
+                print(f"[WARNING] Could not clean {cls.workspaces_dir}: {e}")
+        os.makedirs(cls.workspaces_dir, exist_ok=True)
+        try:
+            with open(os.path.join(cls.workspaces_dir, ".gitkeep"), "w") as f:
+                pass
+        except Exception:
+            pass
+        cls.run_counter = 0
+
     def setUp(self):
         """Setup large 100x100 deterministic grid."""
         self.test_dir = os.path.dirname(__file__)
 
-        # Folder for dynamic node tests
-        self.results_dir = os.path.abspath(
-            os.path.join(self.test_dir, "..", "..", "test_results", "geometry_engine_nodes")
-        )
-        os.makedirs(self.results_dir, exist_ok=True)
+        # Create a specific run_{} folder for this test case
+        self.__class__.run_counter += 1
+        self.run_dir = os.path.join(self.workspaces_dir, f"run_{self.__class__.run_counter}")
+        os.makedirs(self.run_dir, exist_ok=True)
 
+        self.results_dir = self.run_dir
         self.payload_path = os.path.join(self.test_dir, "temp_payload_nodes.pgm")
         self.domain_path = os.path.join(self.test_dir, "temp_domain_nodes.pgm")
         self.output_path = None
@@ -200,6 +220,103 @@ class TestGeometryEngineNodes(unittest.TestCase):
         plt.savefig(plot_path, bbox_inches='tight', dpi=300) 
         plt.close()
         print(f"[PLOT] Saved: {plot_path}")
+
+        if self.output_path is not None:
+            self._write_dat_file(self.output_path, engine.nx, engine.ny)
+
+    def _write_dat_file(self, pgm_path: str, nx: int, ny: int):
+        """Creates a corresponding .dat configuration file for the CFD solver next to the .pgm geometry file."""
+        dat_path = os.path.splitext(pgm_path)[0] + ".dat"
+        pgm_filename = os.path.basename(pgm_path)
+        
+        imax = nx - 2
+        jmax = ny - 2
+        # Maintain cell aspect ratio dx = dy = 0.1
+        xlength = imax * 0.1
+        ylength = jmax * 0.1
+        
+        dat_content = f"""#--------------------------------------------
+#           geometry file            
+#--------------------------------------------
+geo_file     {pgm_filename}
+
+#--------------------------------------------
+#            size of the domain             
+#--------------------------------------------
+xlength      {xlength:.1f}
+ylength      {ylength:.1f}
+
+#--------------------------------------------
+#            number of cells
+#--------------------------------------------
+imax         {imax}
+jmax         {jmax}
+
+#--------------------------------------------
+#               time steps
+# dt: time step size
+# t_end: final time
+# tau: safety factor for time step size control
+#--------------------------------------------
+dt           0.05
+t_end        30.0
+tau          0.5
+
+#--------------------------------------------
+#               output
+# dt_value: time interval for writing files
+#--------------------------------------------
+dt_value     0.2
+
+#--------------------------------------------
+#               pressure
+# itermax: maximum number of pressure iterations
+# eps: tolerance for pressure iteration (residual < eps)
+# omg: relaxation factor for SOR
+# gamma: upwind differencing factor
+#--------------------------------------------
+itermax      500
+eps          0.001
+omg          1.7
+gamma        0.5
+
+#--------------------------------------------
+#     kinematic viscosity
+#--------------------------------------------
+nu           0.001
+
+#--------------------------------------------
+#        gravity / external forces
+#--------------------------------------------
+GX           0.0
+GY           0.0
+
+#--------------------------------------------
+#         initial pressure
+#--------------------------------------------
+PI           0.0
+
+#--------------------------------------------
+#       initial velocity
+#--------------------------------------------
+UI           1.0
+VI           0.0
+
+#--------------------------------------------
+#       inlet velocity
+#--------------------------------------------
+UIN          1.0
+VIN          0.0
+
+#--------------------------------------------
+#          wall clusters
+# num_of_walls:     number of walls
+#--------------------------------------------
+num_of_walls 1
+"""
+        with open(dat_path, 'w') as f:
+            f.write(dat_content)
+        print(f"[DAT] Saved: {dat_path}")
 
     # =========================================================================
     # SYMMETRICAL BASELINES

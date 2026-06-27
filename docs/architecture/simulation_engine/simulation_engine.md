@@ -1,0 +1,239 @@
+# Technical Specification: Simulation Engine Wrapper
+
+## 1. High-Level Overview
+
+* **Module Name:** `src/aerodynamic_optimizer/simulation_engine/`
+* **Primary Responsibility:** Acts as an orchestration wrapper to manage, compile, and execute parallel instances of the C++ CFD solver (*Fluidchen*) on separate CPU cores. It reads and manages workspace directories, validates file synchronization state to avoid redundant computational runs, and tracks multi-process execution progress dynamically on the console.
+* **Execution Environment:** Python.
+
+---
+
+### Object-Oriented System Architecture
+
+The simulation engine is designed using object-oriented principles with clear class hierarchies to support future solver alternatives, diverse workspace behaviors, and customized console rendering engines.
+
+```mermaid
+classDiagram
+    class BaseSimulationSolver {
+        <<Abstract>>
+        +build_solver()* bool
+        +run_simulation(case_file: Path)* int
+    }
+    
+    class FluidchenSolver {
+        -build_path: Path
+        -source_path: Path
+        +build_solver() bool
+        +run_simulation(case_file: Path) int
+    }
+    
+    class BaseWorkspaceManager {
+        <<Abstract>>
+        +scan_workspaces(base_path: Path)* List[Path]
+        +is_out_of_sync(workspace_dir: Path)* bool
+        +update_sync_state(workspace_dir: Path, status: str)* None
+    }
+    
+    class LocalWorkspaceManager {
+        -sync_filename: str
+        +scan_workspaces(base_path: Path) List[Path]
+        +is_out_of_sync(workspace_dir: Path) bool
+        +update_sync_state(workspace_dir: Path, status: str) None
+        -compute_inputs_hash(workspace_dir: Path) str
+    }
+    
+    class BaseProgressPrinter {
+        <<Abstract>>
+        +initialize_display(tasks: List[str])* None
+        +update_progress(task_id: int, progress: float, status: str)* None
+        +finalize_display()* None
+    }
+    
+    class MinimalistConsolePrinter {
+        -lines_offset: int
+        +initialize_display(tasks: List[str]) None
+        +update_progress(task_id: int, progress: float, status: str) None
+        +finalize_display() None
+    }
+
+    class SimulationEngine {
+        -solver: BaseSimulationSolver
+        -workspace_manager: BaseWorkspaceManager
+        -progress_printer: BaseProgressPrinter
+        -base_path: Path
+        -max_workers: int
+        +__init__(solver: BaseSimulationSolver, workspace_manager: BaseWorkspaceManager, progress_printer: BaseProgressPrinter, base_path: Path, max_workers: int)
+        +run_all_simulations() dict
+        +check_all_simulations() dict
+        -run_single_simulation(workspace_dir: Path, task_id: int) str
+    }
+
+    BaseSimulationSolver <|-- FluidchenSolver
+    BaseWorkspaceManager <|-- LocalWorkspaceManager
+    BaseProgressPrinter <|-- MinimalistConsolePrinter
+
+    SimulationEngine o-- BaseSimulationSolver : aggregates
+    SimulationEngine o-- BaseWorkspaceManager : aggregates
+    SimulationEngine o-- BaseProgressPrinter : aggregates
+```
+
+### Instantiation & Usage Example
+
+The following Python code snippet demonstrates how to configure and instantiate the `SimulationEngine` using dependency injection:
+
+```python
+from pathlib import Path
+from src.aerodynamic_optimizer.simulation_engine import (
+    FluidchenSolver,
+    LocalWorkspaceManager,
+    MinimalistConsolePrinter,
+    SimulationEngine
+)
+
+# 1. Initialize concrete strategy objects
+solver = FluidchenSolver(
+    build_path=Path("src/fluidchen_cpp/build"),
+    source_path=Path("src/fluidchen_cpp")
+)
+workspace_manager = LocalWorkspaceManager(sync_filename="sync_status.json")
+progress_printer = MinimalistConsolePrinter()
+
+# 2. Instantiate the orchestrating engine
+engine = SimulationEngine(
+    solver=solver,
+    workspace_manager=workspace_manager,
+    progress_printer=progress_printer,
+    base_path=Path("/tmp/run_workspaces"),
+    max_workers=4
+)
+
+# 3. Check simulation sync status (dry-run check without running simulations)
+status_map = engine.check_all_simulations()
+# Prints details of matched/unmatched folders and returns:
+# {"/tmp/run_workspaces/run_1": "synced", "/tmp/run_workspaces/run_2": "out_of_sync", ...}
+
+# 4. Compile (if needed) and run simulations in parallel
+results = engine.run_all_simulations()
+# returns: {"/tmp/run_workspaces/run_1": "success", "/tmp/run_workspaces/run_2": "skipped", ...}
+```
+
+---
+
+### System Design Variables
+
+* **Base Workspaces Path ($P_{\text{base}}$):** The configurable root directory passed as input (e.g. `/tmp/run_workspaces`). Inside, the engine expects subfolders following the `run_{ID}` pattern (where `ID` is a sequential index or case identifier).
+* **Workspace Directories:** Each `run_{ID}` folder contains:
+  * `CaseName.dat`: The input configuration parameters.
+  * `CaseName.pgm`: The input geometry grid mask.
+  * `CaseName_Output/`: The output subdirectory automatically generated by Fluidchen, containing the `.vtk` solver outputs.
+* **Sync Verification File:** A tracker file (`sync_status.json`) written to each `run_{ID}` root folder. It contains hashes and timestamps of the input files and status of outputs to determine if a re-run is necessary.
+* **Core Allocation Limit:** The maximum number of parallel processes (cores) to utilize, mapping each `run_{ID}` computation to a distinct execution core.
+
+---
+
+## 2. Dependencies & Prerequisites
+
+* **Core Python Libraries:**
+  * `multiprocessing` / `concurrent.futures`: For spawning parallel processes, mapping runs to CPU cores, and passing execution progress asynchronously.
+  * `subprocess`: For initiating, monitoring, and controlling C++ binary runs.
+  * `hashlib`: For computing input file state signatures to verify synchronization.
+  * `json`: For serializing and loading the workspace synchronization statuses.
+* **Console UI Tools:**
+  * Standard ANSI escape codes or libraries like `rich` (if allowed in requirements) for line-by-line in-place console updating of parallel tasks.
+* **Compilation/Build Prerequisites:**
+  * `cmake` and `make` / `g++`: System packages required to automatically compile the C++ *Fluidchen* code if no compiled binary exists or if code changes are detected.
+
+---
+
+## 3. System Inputs
+
+**A. Pipeline Configuration:**
+* **Base Workspace Path (`base_path`):** The absolute path to the directory enclosing the `run_{ID}` environments.
+* **Max Workers (`max_workers`):** Integer indicating maximum allowed concurrent simulations (typically matching CPU cores).
+
+**B. Workspace Directory Setup:**
+For each found directory `run_{ID}` under `base_path`:
+* Must contain the simulation input configuration file (`CaseName.dat`) and the geometry description file (`CaseName.pgm`).
+
+---
+
+## 4. Internal Logic & Processing Steps
+
+### Step 0: Build & Compilation Management
+*Method:* The wrapper checks for the existence of the compiled solver binary (e.g. `Fluidchen` executable). If absent, it invokes the configured build tools (`cmake .. && make`) using the custom `BaseSimulationSolver` implementation to compile the source code cleanly.
+
+### Step 1: Workspace Scanning and Status Verification
+*Method:* Scan the `base_path` using the `BaseWorkspaceManager` to identify all folders matching `run_{ID}`. For each folder, check if a simulation run is needed:
+1. Locate the input case configuration (`*.dat`) and geometry configuration (`*.pgm`) files in the root of `run_{ID}`.
+2. Read the tracking file (`sync_status.json`).
+3. Compute the SHA-256 hash of these input files.
+4. Compare the computed input hash against the hash recorded in `sync_status.json`. If the hash matches and the corresponding `<CaseName>_Output/` directory exists and contains valid `.vtk` files, mark the run as **Synced** (bypass solver run). If hashes mismatch or outputs are missing, mark the run as **Out-of-Sync** (needs execution).
+
+### Step 1.5: Dry-Run Status Verification (`check_all_simulations`)
+*Method:* The `SimulationEngine.check_all_simulations()` method performs a dry-run check:
+1. Performs the scanning and hash comparison from **Step 1** for all detected `run_{ID}` folders under `base_path`.
+2. Prints a summary report to the console showing which folders match their inputs/outputs and which ones are out-of-sync.
+3. Returns a status dictionary mapping the absolute workspace paths to their sync status (e.g. `{"/tmp/run_workspaces/run_1": "synced", "/tmp/run_workspaces/run_2": "out_of_sync", ...}`) **without running any solver instance**.
+
+### Step 2: Parallel Solver Execution
+*Method:* Instantiates a process pool with size bounded by `max_workers` and available `run_{ID}` folders marked as Out-of-Sync.
+1. The process pool assigns each Out-of-Sync case to an independent process running the C++ solver executable.
+2. **Workspace Preparation:** Prior to spawning each solver execution, the wrapper must ensure that the `<CaseName>_Output` directory is completely empty. If the directory exists, its contents must be deleted; if it does not exist, it will be created by the solver. This guarantees that old/stale simulation VTK outputs do not pollute new results.
+3. The solver executable expects the path to the `.dat` case configuration file in the `run_{ID}` folder as its first positional parameter:
+   ```bash
+   ./fluidchen /path/to/run_ID/CaseName.dat
+   ```
+4. **Native I/O Matching:** Fluidchen will natively create the directory `<CaseName>_Output` containing the VTK files directly inside `/path/to/run_ID/` (parallel to the `.dat` file). Thus, no file relocating is needed.
+
+### Step 3: Asynchronous Console Progress Reporting
+*Method:* The `BaseProgressPrinter` initializes a minimalist text layout where each active simulation has its own line.
+* Display updates:
+  ```text
+  [1/4] Case run_1: [████████████████████] 100% Done ✓
+  [2/4] Case run_2: [████████████░░░░░░░░]  60% Simulating...
+  [3/4] Case run_3: [██████░░░░░░░░░░░░░░]  30% Simulating...
+  [4/4] Case run_4: [░░░░░░░░░░░░░░░░░░░░]   0% Queued...
+  ```
+* Communication is handled by polling output files or tracking standard out from subprocesses to translate transient time steps into percentages.
+* When a case finishes successfully, replace the status text with a checkmark symbol `✓`.
+
+### Step 4: Metadata Persistency
+*Method:* Upon successful termination of a simulation run, write a new `sync_status.json` file to the root of the corresponding `run_{ID}` directory with:
+```json
+{
+  "input_hash": "a1b2c3d4...",
+  "last_run_timestamp": "2026-06-24T18:30:00Z",
+  "status": "success"
+}
+```
+
+---
+
+## 5. Validation & Error Handling
+
+* **Solver Compilation Errors:** If building the solver throws compiler errors, abort executions and bubble up a `BuildError` to prevent silent optimization failures.
+* **Process Level Crashes:** If a solver instance crashes or returns a non-zero exit code:
+  1. The progress printer marks the line with a cross symbol `✗` and shows the error.
+  2. The tracking file `sync_status.json` updates its status to `failed` and records the error log.
+  3. The orchestrator is notified to assign a high penalty fitness score ($C_d = 100$) for that geometry index.
+* **Workspace Directory Inconsistencies:** If the `*.dat` file is missing, skip queue registration and log a warning.
+
+---
+
+## 6. Verification & Automated Testing
+
+The module's capabilities will be validated using an integration verification script located at `tests/simulation_engine/test_simulation_engine.py`. This script will:
+1. Create a temporary base workspace with multiple `run_{ID}` directories containing dummy/test input configuration (`.dat`) and grid (`.pgm`) files.
+2. Initialize the wrapper and trigger compilation.
+3. Launch parallel simulation processes.
+4. Verify that stdout is rendered dynamically with loading bars and checkmarks.
+5. Confirm that `sync_status.json` files are generated correctly and that successive calls bypass already simulated inputs.
+6. Verify output files (`.vtk` sequences inside `<CaseName>_Output/`) are generated successfully.
+
+---
+
+## 7. System Outputs
+
+* **Result Map:** A dictionary returning mapping of workspace paths to their run statuses (e.g. `{"/tmp/run_workspaces/run_1": "success", ...}`).
+* **VTK Outputs:** Populated VTK grids in `CaseName_Output/` for each executed simulation case.
+* **Sync Indicators:** Persistent `sync_status.json` files mapping input states to outputs.

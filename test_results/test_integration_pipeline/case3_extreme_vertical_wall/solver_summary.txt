@@ -1,3 +1,0 @@
---- Simulation Summary: case3_extreme_vertical_wall ---
-Final Average Drag Coefficient: 45.486558
-Maximum SOR Iterations Reached: 12367

@@ -24,3 +24,9 @@ data/DeepLearning/weights/*
 AGENTS.md
 simulation_results/
 
+
+
+tmp/*
+!tmp/run_workspaces/
+tmp/run_workspaces/*
+!tmp/run_workspaces/.gitkeep
