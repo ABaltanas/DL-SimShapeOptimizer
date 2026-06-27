@@ -1,0 +1,3 @@
+--- Simulation Summary: case1_blunt_baseline ---
+Final Average Drag Coefficient: 1.959969
+Maximum SOR Iterations Reached: 9370

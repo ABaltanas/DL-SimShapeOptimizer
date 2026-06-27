@@ -1,0 +1,3 @@
+--- Simulation Summary: case2_optimal_teardrop ---
+Final Average Drag Coefficient: 1.866761
+Maximum SOR Iterations Reached: 10143
