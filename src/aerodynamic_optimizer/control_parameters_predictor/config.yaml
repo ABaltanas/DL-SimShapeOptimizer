@@ -1,0 +1,13 @@
+# Predictor GNN+MLP Structural Config
+architecture:
+  gnn:
+    conv_type: "GCNConv"          # Supported: GCNConv, SAGEConv, GATConv
+    input_features: 3             # Coordinate X, Coordinate Y, Node Type
+    hidden_channels: [16, 32]     # Hidden dimensions per GNN layer
+    dropout: 0.0                  # Dropout rate for graph layers
+    pooling: "global_mean_pool"   # Graph pooling method (mean, max, sum)
+    
+  mlp:
+    hidden_channels: [16]         # MLP decoding hidden layers
+    activation: "ReLU"            # Activation: ReLU, SiLU, LeakyReLU
+    output_features: 6            # 6 radial control parameters (fixed angles)

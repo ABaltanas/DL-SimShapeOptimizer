@@ -11,9 +11,7 @@ bin/
 *.out
 
 # Data and Neural Network weights (DO NOT TRACK)
-data/DeepLearning/raw/*
-data/DeepLearning/generated/*
-data/DeepLearning/weights/*
+data/DeepLearning/*
 !data/**/.gitkeep
 
 # IDEs and OS files
