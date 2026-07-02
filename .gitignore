@@ -28,3 +28,7 @@ tmp/*
 !tmp/run_workspaces/
 tmp/run_workspaces/*
 !tmp/run_workspaces/.gitkeep
+venv/
+.venv/
+
+tests/orchestrator/test_results/

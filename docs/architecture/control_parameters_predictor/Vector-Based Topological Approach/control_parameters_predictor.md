@@ -218,6 +218,85 @@ data/DeepLearning/weight_study_<N>/
 * **`config.yaml`**: The model structural architecture definition file. Stored automatically upon initializing the study in `'learning'` mode, enabling `'execution'` mode to auto-resolve and load the correct model configuration from the study directory without requiring manual path specifications.
 * **`weights/`**: Stores neural network model weights/checkpoints.
 * **`geometry/geometries.json`**: A unified JSON file containing the continuous spatial input coordinates for the payload, constraint volume, and wind tunnel boundaries alongside the predicted radial output parameters per epoch for each geometry, indexed by geometry ID.
+
+  ### Example of `geometries.json`
+  ```json
+  [
+    {
+      "id": 1,
+      "input": {
+        "payload_coords": [
+          [0.4, 0.6],
+          [0.6, 0.6],
+          [0.6, 0.4],
+          [0.4, 0.4]
+        ],
+        "constraint_coords": [
+          [0.2, 0.8],
+          [0.8, 0.8],
+          [0.8, 0.2],
+          [0.2, 0.2]
+        ],
+        "boundary_coords": [
+          [0.0, 1.5],
+          [3.0, 1.5],
+          [3.0, 0.0],
+          [0.0, 0.0]
+        ]
+      },
+      "epochs": [
+        {
+          "epoch": 1,
+          "predicted_radii": [0.124, 0.256, 0.312, 0.288, 0.185, 0.095]
+        },
+        {
+          "epoch": 2,
+          "predicted_radii": [0.131, 0.248, 0.305, 0.291, 0.192, 0.102]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "input": {
+        "payload_coords": [
+          [0.35, 0.7],
+          [0.65, 0.7],
+          [0.65, 0.3],
+          [0.35, 0.3]
+        ],
+        "constraint_coords": [
+          [0.15, 0.9],
+          [0.85, 0.9],
+          [0.85, 0.1],
+          [0.15, 0.1]
+        ],
+        "boundary_coords": [
+          [0.0, 1.5],
+          [3.0, 1.5],
+          [3.0, 0.0],
+          [0.0, 0.0]
+        ]
+      },
+      "epochs": [
+        {
+          "epoch": 1,
+          "predicted_radii": [0.155, 0.221, 0.342, 0.311, 0.203, 0.114]
+        }
+      ]
+    }
+  ]
+  ```
+
+  ### Structural Details
+
+  1. **id** (Integer): A unique identifier for the specific input geometry.
+  2. **input** (Object): Contains the continuous physical spatial coordinates (X, Y) for the graph's nodes:
+     * **payload_coords**: $4 \times 2$ list representing the payload vertices in clockwise order (TL, TR, BR, BL).
+     * **constraint_coords**: $4 \times 2$ list representing the constraint volume limits.
+     * **boundary_coords**: $4 \times 2$ list representing the wind tunnel boundaries (TL, TR, BR, BL).
+  3. **epochs** (Array): Logs predictions saved during learning/training epochs:
+     * **epoch**: The training epoch or iteration number.
+     * **predicted_radii**: An array of 6 non-negative float values representing the predicted radial distance parameters ($r$) at the fixed angles ($0^\circ, 60^\circ, 120^\circ, 180^\circ, 240^\circ, 300^\circ$).
 * **`simulation/`**: Holds the raw Fluidchen `.dat` solver configuration file (e.g. `ChannelWithObstacle.dat`) directly. Simulation conditions (such as grid size, initial velocity, viscosity, etc.) are kept here in their native solver format instead of being parsed/stored inside the geometries JSON.
 * **`plots/geometry/`**: Contains the plots of each input geometry named `geometry_<ID>.png` displaying relative coordinates and GNN Node IDs.
 * **`plots/results/`**: KPI visualization plots tracking optimizer and predictor training progress.

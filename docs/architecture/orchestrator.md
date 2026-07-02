@@ -87,6 +87,29 @@ Contains the `OptimizationOrchestrator` class which acts as the central executio
   * Manages the training and inference execution modes.
   * Directs file I/O (exporting payload binary matrices, running C++ solver MPI processes, invoking parser and evaluator).
 
+```mermaid
+classDiagram
+    class OptimizationOrchestrator {
+        +float PENALTY_SCORE
+        +Path workspace_base
+        +Path study_dir
+        +List training_dataset
+        +Path base_dat_template
+        +Dict domain_bounds
+        +int num_nodes
+        +int max_workers
+        +ControlParametersPredictor predictor
+        +SimulationEngine simulation_engine
+        +PhysicsCoefficientEngine physics_engine
+        +CMAESOptimizer optimizer
+        +__init__(workspace_base_dir: str, fluidchen_build_dir: str, fluidchen_source_dir: str, study_dir: str, training_dataset: List, base_dat_template: str, domain_bounds: Dict, num_nodes: int, max_workers: int)
+        +train(max_generations: int, popsize: int, sigma0: float) List~float~
+        +infer(unseen_payload_coords: np.ndarray, unseen_constraint_coords: np.ndarray, unseen_boundary_coords: np.ndarray, output_pgm_path: str, weights_path: str) None
+        -_rasterize_polygon_to_pgm(polygon_coords: np.ndarray, output_path: Path) None
+        -_evaluate_batch_callback(weight_population: List~np.ndarray~) List~float~
+    }
+```
+
 ### 🧠 `ControlParametersPredictor` (`src/aerodynamic_optimizer/control_parameters_predictor/`)
 The GNN/MLP model implementation.
 * **Role**:
@@ -159,3 +182,71 @@ sequenceDiagram
 * **Zero-Shot Inference**: By using CMA-ES to optimize neural network weights off-line, runtime evaluation for any new geometry does not require iterative simulation or optimization.
 * **Batch Optimization via MPI**: The orchestrator leverages MPI parallelization to evaluate the GNN's performance on $M$ geometries simultaneously, speeding up neuroevolution.
 * **Strict Packaging Enforcement**: The `GeometryEngine` applies boolean logical OR constraints to guarantee that the payload is fully contained within the generated fairing, satisfying geometry constraints.
+
+---
+
+## 5. Orchestrator Test
+
+The test `tests/orchestrator/test_orchestrator.py` verifies that the main Python components of the optimization pipeline are connected correctly.
+
+It uses a realistic `ChannelWithObstacle_C1` configuration:
+
+- Physical domain: $10 \times 2$ m
+- Interior grid: $100 \times 20$ cells
+- PGM grid including ghost cells: $102 \times 22$
+- A rectangular payload surrounded by a larger constraint region
+
+### Test Scope
+
+The following components execute their real implementations:
+
+- `OptimizationOrchestrator`
+- `ControlParametersPredictor`, including the GNN forward pass
+- Polygon-to-PGM rasterization
+- `GeometryEngine`
+- CMA-ES ask/evaluate/tell loop
+- Creation of simulation workspaces and geometry files
+
+The expensive external components are mocked:
+
+- `SimulationEngine.run_all_simulations()`: no MPI processes or Fluidchen executions are started.
+- `PhysicsCoefficientEngine.calculate_coefficient()`: predefined drag coefficients are returned because no VTK files are generated.
+
+Therefore, this is an **integration test of the Python pipeline**, rather than a validation of the CFD solver or the computed aerodynamic coefficients.
+
+### Verified Behaviour
+
+| Test area | Verification |
+|---|---|
+| Predictor initialization | The predictor is created in `learning` mode. |
+| Model parameters | The predictor exposes a non-empty, one-dimensional weight vector. |
+| Grid rasterization | The generated PGM dimensions are `(imax + 2) × (jmax + 2)`, including Fluidchen ghost cells. |
+| Geometry constraints | The rasterized payload lies inside the constraint region. |
+| Batch evaluation | Two candidate weight vectors produce two finite fitness scores. |
+| Workspace generation | Every candidate receives a `geometry.pgm` and `fluidchen.dat` file. |
+| Failure handling | A failed simulation receives the penalty fitness value `100.0`. |
+| CMA-ES connection | One complete CMA-ES generation with a population of two candidates runs successfully. |
+| Final geometry | The generated fairing fully encloses the original payload. |
+| Visual inspection | A debug plot of the payload, constraint region, control points, spline, and final mask is generated. |
+
+---
+
+## 6. Training Terminal User Interface (TUI) Dashboard
+
+To monitor GNN training in real-time, the orchestrator features a Terminal User Interface (TUI) constructed using the `rich` library. This dashboard runs during **Phase 1: GNN Training** and is divided into a static information block at the top and a dynamic process list at the bottom.
+
+### Static Dashboard Section
+Provides high-level metadata about the ongoing search and optimization:
+* **Hardware Info**: Shows whether calculations are running on the `cpu` or a CUDA `gpu` device.
+* **GNN Architecture Output**: Displays the count of radial parameters the GNN is outputting (e.g., 12 nodes).
+* **Epoch (Generation) Count**: The current CMA-ES generation number versus the max generations.
+* **Active Candidate**: The candidate index currently being evaluated in the population (e.g., Candidate 1 of 2).
+* **CMA-ES Learning Step (Sigma)**: The current mutation scale factor `sigma` showing search step size/convergence.
+* **Epoch Duration**: Real-time timer tracking elapsed seconds/minutes on the current epoch.
+* **Best Fitness ($C_d$)**: The overall best (lowest) drag coefficient achieved by any candidate weights configuration so far.
+
+### Dynamic Execution Monitor
+Shows the parallel execution flow of the C++ Fluidchen simulation batch:
+* **Active Simulations Table**: Live grid showing each parallel workspace directory (e.g., `run_0`, `run_1`).
+* **Progress Bars**: Dynamic percentage completion bars showing solver progression based on the count of output `.vtk` files generated by Fluidchen.
+* **Status Flags**: Live indicators of each simulation process (`Queued`, `Running`, `Success`, or `Failed`).

@@ -72,3 +72,14 @@
 * **Target Hand-off:** Loaded by the real-time inference scripts to instantly generate fairings for novel payloads without further computational optimization.
 
 ---
+
+## 7. Verification & Automated Testing
+
+The module's capabilities will be validated using an integration verification script located at `tests/weights_optimizer/test_weights_optimizer.py`. Because the optimizer is fundamentally a mathematical engine that bridges the neural network with the CMA-ES algorithm, testing it does not require launching the heavy C++ CFD solver. 
+
+The standalone test script will:
+1. **Mock the Neural Network:** Instantiate a dummy predictor class to verify the optimizer can correctly extract the initial random weights ($x_0$) at startup and inject the final trained weights back into the state dictionary upon completion.
+2. **Mock the Orchestrator Evaluation:** Replace the heavy CFD drag evaluation with a simple mathematical objective (e.g., the Sphere function, which minimizes the sum of squared weights toward 0.0). This proves the algorithm can successfully search a multi-dimensional space and converge on an optimal mathematical solution.
+3. **Verify the Failsafe:** Intentionally inject `NaN` scores into the mocked evaluation callback to simulate a CFD crash. This proves the optimizer correctly catches the error and applies the severe static penalty score (e.g., $C_d = 100$) without permanently crashing the underlying `cma` library.
+
+---

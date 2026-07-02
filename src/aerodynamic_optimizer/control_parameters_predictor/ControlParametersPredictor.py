@@ -621,57 +621,6 @@ class ControlParametersPredictor(torch.nn.Module):
 
         predicted_radii_np = predicted_radii_tensor.cpu().numpy()
 
-        if self.mode != "learning":
-            return predicted_radii_np
-
-        # Update geometry/geometries.json
-        os.makedirs(self.geometry_dir, exist_ok=True)
-        geometries_json_path = os.path.join(self.geometry_dir, "geometries.json")
-
-        geometries_data = []
-        if os.path.exists(geometries_json_path):
-            try:
-                with open(geometries_json_path, "r", encoding="utf-8") as f:
-                    geometries_data = json.load(f)
-            except Exception:
-                geometries_data = []
-
-        # Find if this geometry ID already exists in the list
-        existing_entry = None
-        for entry in geometries_data:
-            if entry.get("id") == gid:
-                existing_entry = entry
-                break
-
-        if existing_entry is None:
-            # Create a new entry with input values
-            existing_entry = {
-                "id": gid,
-                "input": {
-                    "payload_coords": payload_coords.tolist(),
-                    "constraint_coords": constraint_coords.tolist(),
-                    "boundary_coords": boundary_coords.tolist()
-                },
-                "epochs": []
-            }
-            geometries_data.append(existing_entry)
-
-        if "epochs" not in existing_entry:
-            existing_entry["epochs"] = []
-
-        # Determine epoch number
-        epoch_num = kwargs.get("epoch", kwargs.get("epoch_num", len(existing_entry["epochs"]) + 1))
-
-        # Append epoch outputs (predicted radii)
-        existing_entry["epochs"].append({
-            "epoch": epoch_num,
-            "predicted_radii": predicted_radii_np.tolist()
-        })
-
-        # Save back to geometries.json
-        with open(geometries_json_path, "w", encoding="utf-8") as f:
-            json.dump(geometries_data, f, indent=4)
-
         return predicted_radii_np
 
     def predictedValues(self, *args: Any, **kwargs: Any) -> np.ndarray:

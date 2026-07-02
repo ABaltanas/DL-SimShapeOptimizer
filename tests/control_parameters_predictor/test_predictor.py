@@ -260,11 +260,10 @@ def test_predicted_values(tmp_path: Any) -> None:
     radii = predictor_l.predicted_values(geometry_id=100)
     assert radii.shape == (6,)
     
-    # Check that geometries.json was updated with epochs
+    # Verify geometries.json was NOT modified in learning mode under decoupled Option 1
     with open(json_path, "r", encoding="utf-8") as f:
         updated_data = json.load(f)
-    assert len(updated_data[0]["epochs"]) == 1
-    assert np.allclose(updated_data[0]["epochs"][0]["predicted_radii"], radii)
+    assert "epochs" not in updated_data[0]
 
     # Test camelCase alias and kwargs spelling variants
     radii2 = predictor_l.predictedValues(goemtryID=100)
@@ -272,15 +271,14 @@ def test_predicted_values(tmp_path: Any) -> None:
     
     with open(json_path, "r", encoding="utf-8") as f:
         updated_data2 = json.load(f)
-    assert len(updated_data2[0]["epochs"]) == 2
+    assert "epochs" not in updated_data2[0]
 
-    # Test passing custom epoch parameter
+    # Test passing custom parameters doesn't write to file either
     radii3 = predictor_l.predictedValues(goemtryID=100, epoch=42)
     assert np.allclose(radii3, radii)
     with open(json_path, "r", encoding="utf-8") as f:
         updated_data3 = json.load(f)
-    assert len(updated_data3[0]["epochs"]) == 3
-    assert updated_data3[0]["epochs"][2]["epoch"] == 42
+    assert "epochs" not in updated_data3[0]
 
     # Execution mode: requires explicit coords passed
     predictor_e = ControlParametersPredictor(weights_path=study_dir, mode="execution")
@@ -300,9 +298,9 @@ def test_predicted_values(tmp_path: Any) -> None:
     )
     assert radii_e.shape == (6,)
 
-    # Verify that geometries.json was NOT modified in execution mode (epoch count remains 3)
+    # Verify that geometries.json was NOT modified in execution mode
     with open(json_path, "r", encoding="utf-8") as f:
         updated_data3 = json.load(f)
-    assert len(updated_data3[0]["epochs"]) == 3
+    assert "epochs" not in updated_data3[0]
 
 

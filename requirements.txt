@@ -5,3 +5,8 @@ shapely
 scikit-image
 cma
 mpi4py
+torch-geometric
+pyyaml
+matplotlib
+ipykernel
+rich
