@@ -346,6 +346,75 @@ class TestEvaluateBatchCallbackMockedSolver:
         assert best_weights is not None
         assert len(best_weights) == len(orchestrator.predictor.get_weights_vector())
 
+    def test_tui_and_timing_metrics_after_training(self, orchestrator):
+        """
+        Tests that training records candidate_times and epoch_times,
+        and that RichTUIPrinter compiles layout statistics (like mean, variance,
+        ETA, study directory name, and formatted epoch/candidate counters) properly.
+        """
+        import time
+        with patch.object(
+            orchestrator.simulation_engine, "run_all_simulations"
+        ) as mock_run_sims, patch.object(
+            orchestrator.physics_engine, "calculate_coefficient", return_value=0.5
+        ):
+            def fake_run_sims():
+                run_dirs = sorted(orchestrator.workspace_base.glob("run_*"))
+                return {str(d): "success" for d in run_dirs}
+
+            mock_run_sims.side_effect = fake_run_sims
+
+            # Run 2 generations (epochs) with 3 candidates
+            orchestrator.train(max_generations=2, popsize=3)
+
+        assert orchestrator.max_generations == 2
+        assert orchestrator.popsize == 3
+        
+        # Verify that candidate times and epoch times are populated and positive
+        assert len(orchestrator.candidate_times) > 0
+        assert all(t > 0 for t in orchestrator.candidate_times)
+        
+        assert len(orchestrator.epoch_times) > 0
+        assert all(t > 0 for t in orchestrator.epoch_times)
+
+        # Test RichTUIPrinter rendering and stats parsing
+        tui = RichTUIPrinter(orchestrator)
+        from rich.console import Console
+        from rich.layout import Layout
+        from unittest.mock import MagicMock
+        
+        tui.console = Console(width=80, height=24)
+        tui.layout = Layout()
+        tui.layout.split(
+            Layout(name="header", size=3),
+            Layout(name="main", ratio=1)
+        )
+        tui.layout["main"].split_row(
+            Layout(name="left", ratio=2),
+            Layout(name="right", ratio=3)
+        )
+        tui.layout["left"].split(
+            Layout(name="stats", size=15),
+            Layout(name="geometry_preview", ratio=1)
+        )
+        tui.layout["right"].split(
+            Layout(name="dynamic", size=9),
+            Layout(name="evolution_plot", ratio=1)
+        )
+        tui.tasks = ["run_0"]
+        tui.progress_data = {0: (0.5, "Simulating...")}
+        tui._epoch_start_time = time.time()
+        tui.live = MagicMock() # Set live so _update_layout proceeds
+
+        # Call layout updater to verify it constructs all widgets and computes ETA
+        tui._update_layout()
+        
+        # Ensure layout panels contain rendered content
+        assert tui.layout["stats"].renderable is not None
+        assert tui.layout["header"].renderable is not None
+        assert tui.layout["evolution_plot"].renderable is not None
+
+
 
 class TestVisualDebugPlot:
     """

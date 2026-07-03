@@ -61,6 +61,8 @@ class OptimizationOrchestrator:
         self.history_best_cd = []
         self.history_mean_cd = []
         self.history_sigma = []
+        self.candidate_times = []
+        self.epoch_times = []
         
         # Create study directory
         self.study_dir.mkdir(parents=True, exist_ok=True)
@@ -234,11 +236,16 @@ class OptimizationOrchestrator:
             self.history_best_cd = []
             self.history_mean_cd = []
             self.history_sigma = []
+            self.candidate_times = []
+            self.epoch_times = []
+            self.max_generations = max_generations
+            self.popsize = popsize
 
             def _epoch_counting_callback(
                 weight_population: List[np.ndarray],
             ) -> List[float]:
                 self._current_epoch += 1
+                self._last_epoch_start_time = time.time()
                 return self._evaluate_batch_callback(weight_population, self._current_epoch)
 
             def log_generation_best(epoch_num: int, weights: np.ndarray):
@@ -294,6 +301,12 @@ class OptimizationOrchestrator:
                 
                 # Save KPI plots
                 self._plot_results_evolution()
+
+                # Epoch is complete now! Record the duration
+                if hasattr(self, "_last_epoch_start_time") and self._last_epoch_start_time is not None:
+                    epoch_dur = time.time() - self._last_epoch_start_time
+                    self.epoch_times.append(epoch_dur)
+                    self._last_epoch_start_time = None
 
             optimized_weights = self.optimizer.optimize(
                 evaluate_population_fn=_epoch_counting_callback,
@@ -370,6 +383,7 @@ class OptimizationOrchestrator:
         # Each iteration evaluates the SAME set of M geometries with the SAME
         # weights, computes their mean Cd, and appends it to scores[].
         for candidate_idx, weights in enumerate(weight_population):
+            candidate_start = time.time()
             self.current_candidate = candidate_idx
             print(f"\n[ORCHESTRATOR] Candidate {candidate_idx + 1}/{batch_size} — "
                   f"preparing {dataset_size} geometries...")
@@ -473,6 +487,11 @@ class OptimizationOrchestrator:
 
             if mean_cd < self.best_cd:
                 self.best_cd = mean_cd
+
+            candidate_duration = time.time() - candidate_start
+            if not hasattr(self, "candidate_times"):
+                self.candidate_times = []
+            self.candidate_times.append(candidate_duration)
 
             print(f"[ORCHESTRATOR] Candidate {candidate_idx + 1}/{batch_size} — "
                   f"Cd per case: {[round(c, 4) for c in candidate_cds]}  "
@@ -850,7 +869,7 @@ class RichTUIPrinter(BaseProgressPrinter):
             Layout(name="right", ratio=3)
         )
         self.layout["left"].split(
-            Layout(name="stats", size=11),
+            Layout(name="stats", size=15),
             Layout(name="geometry_preview", ratio=1)
         )
         self.layout["right"].split(
@@ -1086,12 +1105,19 @@ class RichTUIPrinter(BaseProgressPrinter):
         )
         
         # 2. Stats panel (static information)
-        epoch_str = f"{self.orchestrator._current_epoch}"
-        candidate_str = (
-            f"{self.orchestrator.current_candidate + 1}"
-            if hasattr(self.orchestrator, "current_candidate") else "N/A"
-        )
+        total_epochs = getattr(self.orchestrator, "max_generations", "N/A")
+        epoch_str = f"{self.orchestrator._current_epoch}/{total_epochs}"
         
+        total_candidates = getattr(self.orchestrator, "popsize", "N/A")
+        if total_candidates == "N/A" and hasattr(self.orchestrator, "optimizer") and self.orchestrator.optimizer is not None:
+            total_candidates = getattr(self.orchestrator.optimizer, "popsize", "N/A")
+        
+        candidate_num = self.orchestrator.current_candidate + 1 if hasattr(self.orchestrator, "current_candidate") else 0
+        candidate_str = f"{candidate_num}/{total_candidates}" if hasattr(self.orchestrator, "current_candidate") else "N/A"
+        
+        # Get study directory name
+        study_dir_name = self.orchestrator.study_dir.name if hasattr(self.orchestrator, "study_dir") else "N/A"
+
         # Get learning rate (CMA-ES step size)
         sigma_val = "N/A"
         if hasattr(self.orchestrator, "optimizer") and self.orchestrator.optimizer is not None:
@@ -1102,6 +1128,59 @@ class RichTUIPrinter(BaseProgressPrinter):
         if self._epoch_start_time is not None:
             elapsed_sec = time.time() - self._epoch_start_time
             elapsed_epoch = f"{elapsed_sec:.1f}s"
+
+        # Calculate statistics for candidate and epoch times
+        cand_times = getattr(self.orchestrator, "candidate_times", [])
+        if cand_times:
+            avg_cand = np.mean(cand_times)
+            var_cand = np.var(cand_times)
+            cand_time_str = f"{avg_cand:.1f}s (var: {var_cand:.2f}s²)"
+        else:
+            cand_time_str = "Waiting..."
+
+        epoch_times = getattr(self.orchestrator, "epoch_times", [])
+        if epoch_times:
+            avg_epoch = np.mean(epoch_times)
+            var_epoch = np.var(epoch_times)
+            epoch_time_str = f"{avg_epoch:.1f}s (var: {var_epoch:.2f}s²)"
+        else:
+            epoch_time_str = "Waiting..."
+
+        # Estimated remaining time to finish the simulation
+        eta_str = "Estimating..."
+        if total_epochs != "N/A" and total_candidates != "N/A":
+            curr_epoch = self.orchestrator._current_epoch
+            curr_cand = getattr(self.orchestrator, "current_candidate", 0)
+            completed_cands_prev_epochs = max(0, curr_epoch - 1) * total_candidates
+            total_cands_overall = total_epochs * total_candidates
+            cands_so_far = completed_cands_prev_epochs + curr_cand
+            remaining_cands = max(0, total_cands_overall - cands_so_far)
+            
+            if cand_times:
+                avg_cand = np.mean(cand_times)
+                if epoch_times:
+                    avg_epoch = np.mean(epoch_times)
+                    epoch_overhead = max(0.0, avg_epoch - total_candidates * avg_cand)
+                else:
+                    epoch_overhead = 0.0
+                
+                remaining_epochs = max(0, total_epochs - (curr_epoch - 1))
+                total_eta_seconds = remaining_cands * avg_cand + remaining_epochs * epoch_overhead
+                
+                def format_time(seconds: float) -> str:
+                    if seconds < 0:
+                        return "0s"
+                    if seconds < 60:
+                        return f"{seconds:.1f}s"
+                    minutes = int(seconds // 60)
+                    sec = seconds % 60
+                    if minutes < 60:
+                        return f"{minutes}m {int(sec)}s"
+                    hours = int(minutes // 60)
+                    minutes = minutes % 60
+                    return f"{hours}h {minutes}m {int(sec)}s"
+                
+                eta_str = format_time(total_eta_seconds)
             
         # Best drag coefficient overall found so far (never inf)
         best_cd_overall = "N/A"
@@ -1119,10 +1198,14 @@ class RichTUIPrinter(BaseProgressPrinter):
         stats_table = Table.grid(padding=(0, 1))
         stats_table.add_column(style="bold cyan", justify="right")
         stats_table.add_column(style="white")
+        stats_table.add_row("Study Folder:  ", study_dir_name)
         stats_table.add_row("Current Epoch:  ", epoch_str)
         stats_table.add_row("Active Candidate:  ", candidate_str)
         stats_table.add_row("CMA-ES Sigma (LR):  ", sigma_val)
         stats_table.add_row("Epoch Duration:  ", elapsed_epoch)
+        stats_table.add_row("Avg Candidate Time:  ", cand_time_str)
+        stats_table.add_row("Avg Epoch Time:  ", epoch_time_str)
+        stats_table.add_row("Est. Time Remaining:  ", eta_str)
         stats_table.add_row("Best Drag (Cd) Overall:  ", best_cd_overall)
         stats_table.add_row("Last Gen Best Cd:  ", last_gen_best_cd)
         stats_table.add_row("Last Gen Mean Cd:  ", last_gen_mean_cd)
@@ -1184,8 +1267,8 @@ class RichTUIPrinter(BaseProgressPrinter):
         case_w = best_w
         case_height = best_h
         
-        # Height of geometry_preview layout is H = term_height - 3 - 11 - 2 = term_height - 16
-        H = term_height - 16
+        # Height of geometry_preview layout is H = term_height - 3 - 15 - 2 = term_height - 20
+        H = term_height - 20
         # Each vertical case takes: 1 line header + case_height lines mask + 1 line padding/margin = case_height + 2 lines
         row_height = case_height + 2
         cases_per_page = max(1, H // row_height)
