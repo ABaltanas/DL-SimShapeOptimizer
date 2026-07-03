@@ -9,6 +9,7 @@ import torch
 
 from src.aerodynamic_optimizer.control_parameters_predictor import (
     ControlParametersPredictor,
+    CorrectionFactorToRadiusRangePredictor,
 )
 
 
@@ -302,5 +303,62 @@ def test_predicted_values(tmp_path: Any) -> None:
     with open(json_path, "r", encoding="utf-8") as f:
         updated_data3 = json.load(f)
     assert "epochs" not in updated_data3[0]
+
+
+def test_correction_factor_predictor_layers(tmp_path: Any) -> None:
+    """Verifies that CorrectionFactorToRadiusRangePredictor uses Sigmoid activation."""
+    study_dir = str(tmp_path / "test_study_correction_layers")
+    os.makedirs(study_dir, exist_ok=True)
+    predictor = CorrectionFactorToRadiusRangePredictor(weights_path=study_dir, mode="learning")
+    
+    # Check that the last activation is Sigmoid
+    last_layer = predictor.mlp_layers[-1]
+    assert isinstance(last_layer, torch.nn.Sigmoid)
+
+
+def test_correction_factor_predictor_range_mapping(tmp_path: Any) -> None:
+    """Tests that predicted values are correctly mapped and bounded in [r_min, r_max]."""
+    study_dir = str(tmp_path / "test_study_correction_mapping")
+    os.makedirs(os.path.join(study_dir, "geometry"), exist_ok=True)
+    os.makedirs(os.path.join(study_dir, "simulation"), exist_ok=True)
+
+    geom_data = [
+        {
+            "id": 1,
+            "input": {
+                "payload_coords": [[4.8, 0.9], [5.2, 0.9], [5.2, 1.1], [4.8, 1.1]],
+                "constraint_coords": [[3.5, 0.4], [6.5, 0.4], [6.5, 1.6], [3.5, 1.6]],
+                "boundary_coords": [[0.0, 0.0], [10.0, 0.0], [10.0, 2.0], [0.0, 2.0]],
+            }
+        }
+    ]
+
+    with open(os.path.join(study_dir, "geometry", "geometries.json"), "w", encoding="utf-8") as f:
+        import json
+        json.dump(geom_data, f)
+
+    # Mock template .dat file to verify bounds parsing
+    dat_path = os.path.join(study_dir, "simulation", "ChannelWithObstacle.dat")
+    with open(dat_path, "w", encoding="utf-8") as f:
+        f.write("xlength 10.0\nylength 2.0\nimax 100\njmax 20\n")
+
+    predictor = CorrectionFactorToRadiusRangePredictor(weights_path=study_dir, mode="learning")
+    predictor.save_weights()
+
+    # Call predicted_values and verify bounds
+    payload = np.array(geom_data[0]["input"]["payload_coords"])
+    constraint = np.array(geom_data[0]["input"]["constraint_coords"])
+    
+    radii = predictor.predicted_values(
+        geometry_id=1,
+        payload_coords=payload,
+        constraint_coords=constraint,
+    )
+    
+    assert radii.shape == (6,)
+    
+    r_min, r_max = predictor._calculate_radial_constraints_in_predictor(payload, constraint)
+    for idx, val in enumerate(radii):
+        assert r_min[idx] <= val <= r_max[idx]
 
 
