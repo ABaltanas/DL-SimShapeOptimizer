@@ -18,9 +18,20 @@ import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 import matplotlib.patches as patches
 
-from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator
+from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, RichTUIPrinter
 from src.aerodynamic_optimizer.geometry_engine.GeometryEngine import GeometryEngine
-from src.aerodynamic_optimizer.simulation_engine.SimulationEngine import SimulationEngine
+from src.aerodynamic_optimizer.control_parameters_predictor.ControlParametersPredictor import ControlParametersPredictor
+from src.aerodynamic_optimizer.simulation_engine.SimulationEngine import (
+    FluidchenSolver,
+    LocalWorkspaceManager,
+    SimulationEngine,
+)
+from src.aerodynamic_optimizer.physics_coefficient_engine.PhysicsCoefficientEngine import (
+    PhysicsCoefficientEngine,
+    CustomASCIIParser,
+    DragCoefficientEvaluator,
+)
+from src.aerodynamic_optimizer.weights_optimizer.cmaes_loop import CMAESOptimizer
 
 
 # ---------------------------------------------------------------------------
@@ -141,16 +152,56 @@ def orchestrator(tmp_path):
     dummy_dat = tmp_path / "template.dat"
     dummy_dat.write_text("dummy fluidchen config\n")
 
+    # Copy template dat to the simulation folder so it can be dynamically discovered
+    import shutil
+    simulation_dir = study_dir / "simulation"
+    simulation_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy(dummy_dat, simulation_dir / "template.dat")
+
+    # 1. Instantiate the Brain (GNN)
+    predictor = ControlParametersPredictor(
+        weights_path=str(study_dir),
+        mode="learning",
+    )
+    
+    # 2. Initialize the Optimizer
+    optimizer = CMAESOptimizer(
+        predictor_model=predictor,
+        sigma0=0.1,
+        popsize=2,
+        penalty_score=100.0,
+        seed=42,
+    )
+    
+    # 3. Initialize the Runner (Simulation Engine)
+    solver = FluidchenSolver(
+        build_path=Path(tmp_path / "fluidchen_build"), 
+        source_path=Path(tmp_path / "fluidchen_src")
+    )
+    workspace_mgr = LocalWorkspaceManager(sync_filename="sync_status.json")
+    progress_printer = RichTUIPrinter(None)
+    simulation_engine = SimulationEngine(
+        solver=solver, 
+        workspace_manager=workspace_mgr,
+        progress_printer=progress_printer,
+        base_path=workspace_dir,
+        max_workers=2
+    )
+    
+    # 4. Initialize the Grader (Physics Coefficient Engine)
+    parser = CustomASCIIParser()
+    evaluator = DragCoefficientEvaluator()
+    physics_engine = PhysicsCoefficientEngine(parser, evaluator)
+
     return OptimizationOrchestrator(
-        workspace_base_dir=str(workspace_dir),
-        fluidchen_build_dir=str(tmp_path / "fluidchen_build"),
-        fluidchen_source_dir=str(tmp_path / "fluidchen_src"),
         study_dir=str(study_dir),
         training_dataset=TRAINING_DATASET,
-        base_dat_template=str(dummy_dat),
-        domain_bounds=DOMAIN_BOUNDS,
+        predictor=predictor,
+        simulation_engine=simulation_engine,
+        physics_engine=physics_engine,
+        optimizer=optimizer,
         num_nodes=6,
-        max_workers=2,
+        seed=42,
     )
 
 

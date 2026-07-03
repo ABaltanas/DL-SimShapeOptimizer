@@ -102,7 +102,7 @@ classDiagram
         +SimulationEngine simulation_engine
         +PhysicsCoefficientEngine physics_engine
         +CMAESOptimizer optimizer
-        +__init__(workspace_base_dir: str, fluidchen_build_dir: str, fluidchen_source_dir: str, study_dir: str, training_dataset: List, base_dat_template: str, domain_bounds: Dict, num_nodes: int, max_workers: int)
+        +__init__(study_dir: str, training_dataset: List, predictor: torch.nn.Module, simulation_engine: SimulationEngine, physics_engine: PhysicsCoefficientEngine, optimizer: CMAESOptimizer, num_nodes: int, seed: int)
         +train(max_generations: int, popsize: int, sigma0: float) List~float~
         +infer(unseen_payload_coords: np.ndarray, unseen_constraint_coords: np.ndarray, unseen_boundary_coords: np.ndarray, output_pgm_path: str, weights_path: str) None
         -_rasterize_polygon_to_pgm(polygon_coords: np.ndarray, output_path: Path) None

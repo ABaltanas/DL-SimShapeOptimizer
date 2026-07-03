@@ -3,11 +3,25 @@ import os
 import sys
 import numpy as np
 import yaml
+import shutil
+from pathlib import Path
 
 # Ensure project root is in path
 sys.path.insert(0, os.getcwd())
 
-from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator
+from src.aerodynamic_optimizer.control_parameters_predictor.ControlParametersPredictor import ControlParametersPredictor
+from src.aerodynamic_optimizer.simulation_engine.SimulationEngine import (
+    FluidchenSolver,
+    LocalWorkspaceManager,
+    SimulationEngine,
+)
+from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, RichTUIPrinter
+from src.aerodynamic_optimizer.physics_coefficient_engine.PhysicsCoefficientEngine import (
+    PhysicsCoefficientEngine,
+    CustomASCIIParser,
+    DragCoefficientEvaluator,
+)
+from src.aerodynamic_optimizer.weights_optimizer.cmaes_loop import CMAESOptimizer
 
 def main():
     print("=== Launching GNN Training Loop ===")
@@ -83,18 +97,58 @@ def main():
         yaml.safe_dump(gnn_config, f)
 
     template_dat = "data/Fluidchen/Example/ChannelWithObstacle_C1/input/ChannelWithObstacle.dat"
+    
+    # Ensure template dat is copied to study directory's simulation folder so it can be auto-located
+    simulation_dir = os.path.join(study_dir, "simulation")
+    os.makedirs(simulation_dir, exist_ok=True)
+    shutil.copy(template_dat, os.path.join(simulation_dir, os.path.basename(template_dat)))
 
-    # Initialize Orchestrator
+    # 1. Instantiate the Brain (GNN)
+    predictor = ControlParametersPredictor(
+        weights_path=study_dir,
+        mode="learning",
+    )
+    
+    # 2. Initialize the Optimizer
+    optimizer = CMAESOptimizer(
+        predictor_model=predictor,
+        sigma0=0.1,
+        popsize=4,
+        penalty_score=100.0,
+        seed=42,
+    )
+    
+    # 3. Initialize the Runner (Simulation Engine)
+    solver = FluidchenSolver(
+        build_path=Path("src/fluidchen_cpp/build"), 
+        source_path=Path("src/fluidchen_cpp")
+    )
+    workspace_mgr = LocalWorkspaceManager(sync_filename="sync_status.json")
+    progress_printer = RichTUIPrinter(None)
+    
+    simulation_engine = SimulationEngine(
+        solver=solver, 
+        workspace_manager=workspace_mgr,
+        progress_printer=progress_printer,
+        base_path=Path(workspace_base_dir),
+        max_workers=2
+    )
+    
+    # 4. Initialize the Grader (Physics Coefficient Engine)
+    parser = CustomASCIIParser()
+    evaluator = DragCoefficientEvaluator()
+    physics_engine = PhysicsCoefficientEngine(parser, evaluator)
+
+    # Initialize Orchestrator using Instance Injection
     orchestrator = OptimizationOrchestrator(
-        workspace_base_dir=workspace_base_dir,
-        fluidchen_build_dir="src/fluidchen_cpp/build",
-        fluidchen_source_dir="src/fluidchen_cpp",
         study_dir=study_dir,
         training_dataset=training_dataset,
-        base_dat_template=template_dat,
-        domain_bounds=domain_bounds,
+        predictor=predictor,
+        simulation_engine=simulation_engine,
+        physics_engine=physics_engine,
+        optimizer=optimizer,
         num_nodes=12,
-        max_workers=2,
+        seed=42,
     )
 
     orchestrator.predictor.save_weights()

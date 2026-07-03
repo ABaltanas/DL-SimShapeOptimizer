@@ -10,7 +10,19 @@ from pathlib import Path
 # Ensure project root is in path
 sys.path.insert(0, os.getcwd())
 
-from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator
+from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, RichTUIPrinter
+from src.aerodynamic_optimizer.control_parameters_predictor.ControlParametersPredictor import ControlParametersPredictor
+from src.aerodynamic_optimizer.simulation_engine.SimulationEngine import (
+    FluidchenSolver,
+    LocalWorkspaceManager,
+    SimulationEngine,
+)
+from src.aerodynamic_optimizer.physics_coefficient_engine.PhysicsCoefficientEngine import (
+    PhysicsCoefficientEngine,
+    CustomASCIIParser,
+    DragCoefficientEvaluator,
+)
+from src.aerodynamic_optimizer.weights_optimizer.cmaes_loop import CMAESOptimizer
 
 def parse_domain_bounds(dat_path):
     bounds = {}
@@ -75,22 +87,59 @@ def main():
             
         # Instantiate Orchestrator
         print(f"[STUDY] Instantiating Orchestrator for {study_name}...")
-        orchestrator = OptimizationOrchestrator(
-            workspace_base_dir=str(workspace_base_dir),
-            fluidchen_build_dir="src/fluidchen_cpp/build",
-            fluidchen_source_dir="src/fluidchen_cpp",
-            study_dir=str(study_path),
-            training_dataset=training_dataset,
-            base_dat_template=str(template_dat),
-            domain_bounds=domain_bounds,
-            num_nodes=num_nodes,
-            max_workers=None,
+        # 1. Instantiate the Brain (GNN)
+        predictor = ControlParametersPredictor(
+            weights_path=str(study_path),
+            mode="learning",
         )
         
         # Calculate dynamic popsize: 4 + floor(3 * ln(N))
-        N = len(orchestrator.predictor.get_weights_vector())
-        popsize = int(4 + np.floor(3 * np.log(N)))
-        print(f"[STUDY] GNN weights dimension N: {N} -> Calculated popsize: {popsize}")
+        N_weights = len(predictor.get_weights_vector())
+        popsize = int(4 + np.floor(3 * np.log(N_weights)))
+        print(f"[STUDY] GNN weights dimension N: {N_weights} -> Calculated popsize: {popsize}")
+        
+        # 2. Initialize the Optimizer
+        optimizer = CMAESOptimizer(
+            predictor_model=predictor,
+            sigma0=sigma,
+            popsize=popsize,
+            penalty_score=100.0,
+            seed=42,
+        )
+        
+        # 3. Initialize the Runner (Simulation Engine)
+        solver = FluidchenSolver(
+            build_path=Path("src/fluidchen_cpp/build"), 
+            source_path=Path("src/fluidchen_cpp")
+        )
+        workspace_mgr = LocalWorkspaceManager(sync_filename="sync_status.json")
+        progress_printer = RichTUIPrinter(None)
+        
+        simulation_engine = SimulationEngine(
+            solver=solver, 
+            workspace_manager=workspace_mgr,
+            progress_printer=progress_printer,
+            base_path=workspace_base_dir,
+            max_workers=os.cpu_count() or 16
+        )
+        
+        # 4. Initialize the Grader (Physics Coefficient Engine)
+        parser = CustomASCIIParser()
+        evaluator = DragCoefficientEvaluator()
+        physics_engine = PhysicsCoefficientEngine(parser, evaluator)
+
+        # Instantiate Orchestrator using Instance Injection
+        print(f"[STUDY] Instantiating Orchestrator for {study_name}...")
+        orchestrator = OptimizationOrchestrator(
+            study_dir=str(study_path),
+            training_dataset=training_dataset,
+            predictor=predictor,
+            simulation_engine=simulation_engine,
+            physics_engine=physics_engine,
+            optimizer=optimizer,
+            num_nodes=num_nodes,
+            seed=42,
+        )
         
         epochs = 30
         print(f"[STUDY] Training {study_name} for {epochs} generations with sigma0={sigma}...")

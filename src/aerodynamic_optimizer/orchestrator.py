@@ -33,16 +33,13 @@ class OptimizationOrchestrator:
 
     def __init__(
         self,
-        workspace_base_dir: str,
-        fluidchen_build_dir: str,
-        fluidchen_source_dir: str,
         study_dir: str,
         training_dataset: List[Tuple[np.ndarray, np.ndarray, np.ndarray]],
-        base_dat_template: str,  # The Fluidchen configuration file template
-        domain_bounds: Dict[str, float],
+        predictor: torch.nn.Module,
+        simulation_engine: SimulationEngine,
+        physics_engine: PhysicsCoefficientEngine,
+        optimizer: CMAESOptimizer,
         num_nodes: int = 6,
-        max_workers: int = None,  # Exposed parameter for MPI concurrency control
-                                 # If we don't specify, it will default to the number of CPU cores or 16
         seed: int = 42
     ):
         print("\n[INIT] Orchestrator booting up...")
@@ -55,11 +52,8 @@ class OptimizationOrchestrator:
         torch.manual_seed(self.seed)
         if torch.cuda.is_available():
             torch.cuda.manual_seed_all(self.seed)
-        self.workspace_base = Path(workspace_base_dir).resolve()
         self.study_dir = Path(study_dir)
         self.training_dataset = training_dataset
-        self.base_dat_template = Path(base_dat_template)
-        self.domain_bounds = domain_bounds
         self.num_nodes = num_nodes
         self.best_cd = float('inf')
         self.current_epoch_mean_cd = 100.0
@@ -68,51 +62,63 @@ class OptimizationOrchestrator:
         self.history_mean_cd = []
         self.history_sigma = []
         
-        # Determine the number of parallel workers (fallback to CPU count or 16)
-        self.max_workers = max_workers if max_workers is not None else (os.cpu_count() or 16)
-
-        # ControlParametersPredictor._setup_study_directory REQUIRES the
-        # study directory to already exist when mode="learning" (it raises
-        # FileNotFoundError otherwise -- it only creates the *subdirectories*
-        # weights/, geometry/, simulation/, plots/, not the top-level study
-        # dir itself). The orchestrator owns study_dir, so it must create it
-        # before the predictor is constructed.
+        # Create study directory
         self.study_dir.mkdir(parents=True, exist_ok=True)
 
-        # 1. Initialize the Brain (GNN)
-        # ControlParametersPredictor.__init__ REQUIRES weights_path to be
-        # set whenever mode is "learning" (it raises ValueError otherwise,
-        # see ControlParametersPredictor._setup_study_directory) -- it has
-        # no usable zero-argument form. study_dir is the directory CMA-ES
-        # checkpoints into (study_dir/weights/best_weights.pt), matching
-        # how CMAESOptimizer.optimize() calls self.model.save_weights().
-        print("  -> Initializing ControlParametersPredictor (learning mode)...")
-        self.predictor = ControlParametersPredictor(
-            weights_path=str(self.study_dir),
-            mode="learning",
-        )
+        # Inject pre-built dependencies
+        self.predictor = predictor
+        self.simulation_engine = simulation_engine
+        self.physics_engine = physics_engine
+        self.optimizer = optimizer
         
-        # 2. Initialize the Runner (Simulation Engine)
-        print(f"  -> Initializing SimulationEngine (MPI-Ready, Workers: {self.max_workers})...")
-        solver = FluidchenSolver(Path(fluidchen_build_dir), Path(fluidchen_source_dir))
-        workspace_mgr = LocalWorkspaceManager(sync_filename="sync_status.json")
-        progress_printer = RichTUIPrinter(self)
+        # Extract workspace and workers from simulation_engine
+        self.workspace_base = Path(self.simulation_engine.base_path).resolve()
+        self.max_workers = self.simulation_engine.max_workers
         
-        self.simulation_engine = SimulationEngine(
-            solver=solver, 
-            workspace_manager=workspace_mgr,
-            progress_printer=progress_printer,
-            base_path=self.workspace_base,
-            max_workers=self.max_workers
-        )
-        
-        # 3. Initialize the Grader (Physics Coefficient Engine)
-        print("  -> Initializing PhysicsCoefficientEngine...")
-        parser = CustomASCIIParser()
-        evaluator = DragCoefficientEvaluator()
-        self.physics_engine = PhysicsCoefficientEngine(parser, evaluator)
-        
+        # Dynamically locate/extract template_dat and domain_bounds
+        simulation_dir = self.study_dir / "simulation"
+        dat_files = list(simulation_dir.glob("*.dat"))
+        if not dat_files:
+            dat_files = list(self.study_dir.glob("*.dat"))
+        if not dat_files:
+            dat_files = list(self.workspace_base.glob("*.dat"))
+            
+        if dat_files:
+            self.base_dat_template = dat_files[0]
+            self.domain_bounds = self._parse_domain_bounds(self.base_dat_template)
+        else:
+            # Absolute fallback to standard defaults to avoid crash
+            self.base_dat_template = Path("data/DeepLearning/weight_study_1/simulation/ChannelWithObstacle.dat")
+            self.domain_bounds = {"xlength": 10.0, "ylength": 2.0, "imax": 100, "jmax": 20}
+            
+        # Update progress printer's orchestrator reference if applicable
+        if hasattr(self.simulation_engine.progress_printer, "orchestrator"):
+            self.simulation_engine.progress_printer.orchestrator = self
+            
         print("[INIT] Orchestrator successfully assembled all engines.\n")
+
+    def _parse_domain_bounds(self, dat_path: Path) -> Dict[str, Union[float, int]]:
+        bounds = {}
+        if not dat_path.exists():
+            return {"xlength": 10.0, "ylength": 2.0, "imax": 100, "jmax": 20}
+        with open(dat_path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                parts = line.split()
+                if len(parts) >= 2:
+                    key = parts[0].strip().replace(":", "")
+                    val = parts[1].strip()
+                    if key in {"xlength", "ylength"}:
+                        bounds[key] = float(val)
+                    elif key in {"imax", "jmax"}:
+                        bounds[key] = int(val)
+        required = {"xlength", "ylength", "imax", "jmax"}
+        missing = required - set(bounds.keys())
+        if missing:
+            return {"xlength": 10.0, "ylength": 2.0, "imax": 100, "jmax": 20}
+        return bounds
 
 
     def _rasterize_polygon_to_pgm(self, polygon_coords: np.ndarray, output_path: Path):
@@ -234,14 +240,6 @@ class OptimizationOrchestrator:
             ) -> List[float]:
                 self._current_epoch += 1
                 return self._evaluate_batch_callback(weight_population, self._current_epoch)
-
-            self.optimizer = CMAESOptimizer(
-                predictor_model=self.predictor,
-                sigma0=sigma0,
-                popsize=popsize,
-                penalty_score=self.PENALTY_SCORE,
-                seed=seed,
-            )
 
             def log_generation_best(epoch_num: int, weights: np.ndarray):
                 # Temporarily apply this generation's best weights to the model
@@ -524,7 +522,8 @@ class OptimizationOrchestrator:
         # that freeze, leaving autograd live during inference.
         resolved_weights_path = weights_path or str(self.study_dir)
         print("[INFERENCE] Loading trained predictor (execution mode)...")
-        inference_predictor = ControlParametersPredictor(
+        predictor_class = self.predictor.__class__
+        inference_predictor = predictor_class(
             weights_path=resolved_weights_path,
             mode="execution",
         )

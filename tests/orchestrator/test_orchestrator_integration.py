@@ -28,7 +28,19 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.aerodynamic_optimizer.geometry_engine.GeometryEngine import GeometryEngine
-from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator
+from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, RichTUIPrinter
+from src.aerodynamic_optimizer.control_parameters_predictor.ControlParametersPredictor import ControlParametersPredictor
+from src.aerodynamic_optimizer.simulation_engine.SimulationEngine import (
+    FluidchenSolver,
+    LocalWorkspaceManager,
+    SimulationEngine,
+)
+from src.aerodynamic_optimizer.physics_coefficient_engine.PhysicsCoefficientEngine import (
+    PhysicsCoefficientEngine,
+    CustomASCIIParser,
+    DragCoefficientEvaluator,
+)
+from src.aerodynamic_optimizer.weights_optimizer.cmaes_loop import CMAESOptimizer
 
 
 DOMAIN_BOUNDS = {
@@ -367,16 +379,56 @@ def main():
     args.workspace_dir.mkdir(parents=True, exist_ok=True)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
+    # Copy template dat to the simulation folder so it can be dynamically discovered
+    import shutil
+    simulation_dir = args.study_dir / "simulation"
+    simulation_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy(args.dat_template, simulation_dir / args.dat_template.name)
+
+    # 1. Instantiate the Brain (GNN)
+    predictor = ControlParametersPredictor(
+        weights_path=str(args.study_dir),
+        mode="learning",
+    )
+    
+    # 2. Initialize the Optimizer
+    optimizer = CMAESOptimizer(
+        predictor_model=predictor,
+        sigma0=args.sigma0,
+        popsize=args.popsize,
+        penalty_score=100.0,
+        seed=42,
+    )
+    
+    # 3. Initialize the Runner (Simulation Engine)
+    solver = FluidchenSolver(
+        build_path=args.fluidchen_build_dir, 
+        source_path=args.fluidchen_source_dir
+    )
+    workspace_mgr = LocalWorkspaceManager(sync_filename="sync_status.json")
+    progress_printer = RichTUIPrinter(None)
+    simulation_engine = SimulationEngine(
+        solver=solver, 
+        workspace_manager=workspace_mgr,
+        progress_printer=progress_printer,
+        base_path=args.workspace_dir,
+        max_workers=args.max_workers
+    )
+    
+    # 4. Initialize the Grader (Physics Coefficient Engine)
+    parser = CustomASCIIParser()
+    evaluator = DragCoefficientEvaluator()
+    physics_engine = PhysicsCoefficientEngine(parser, evaluator)
+
     orchestrator = OptimizationOrchestrator(
-        workspace_base_dir=str(args.workspace_dir),
-        fluidchen_build_dir=str(args.fluidchen_build_dir),
-        fluidchen_source_dir=str(args.fluidchen_source_dir),
         study_dir=str(args.study_dir),
         training_dataset=TRAINING_DATASET,
-        base_dat_template=str(args.dat_template),
-        domain_bounds=DOMAIN_BOUNDS,
+        predictor=predictor,
+        simulation_engine=simulation_engine,
+        physics_engine=physics_engine,
+        optimizer=optimizer,
         num_nodes=6,
-        max_workers=args.max_workers,
+        seed=42,
     )
 
     history = []
@@ -401,8 +453,8 @@ def main():
 
         original_evaluate = orchestrator._evaluate_batch_callback
 
-        def tracked_evaluate(population):
-            scores = original_evaluate(population)
+        def tracked_evaluate(population, epoch=0):
+            scores = original_evaluate(population, epoch)
             scores = np.asarray(scores, dtype=float)
             best_index = int(np.argmin(scores))
             best_weights = np.asarray(population[best_index]).copy()

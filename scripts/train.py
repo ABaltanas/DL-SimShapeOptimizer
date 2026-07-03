@@ -11,7 +11,19 @@ from pathlib import Path
 # Ensure project root is in path
 sys.path.insert(0, os.getcwd())
 
-from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator
+from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, RichTUIPrinter
+from src.aerodynamic_optimizer.control_parameters_predictor.ControlParametersPredictor import ControlParametersPredictor
+from src.aerodynamic_optimizer.simulation_engine.SimulationEngine import (
+    FluidchenSolver,
+    LocalWorkspaceManager,
+    SimulationEngine,
+)
+from src.aerodynamic_optimizer.physics_coefficient_engine.PhysicsCoefficientEngine import (
+    PhysicsCoefficientEngine,
+    CustomASCIIParser,
+    DragCoefficientEvaluator,
+)
+from src.aerodynamic_optimizer.weights_optimizer.cmaes_loop import CMAESOptimizer
 
 def parse_domain_bounds(dat_path):
     bounds = {}
@@ -222,16 +234,51 @@ def main():
     print(f"Using workspace directory: {workspace_base_dir}")
     print(f"Utilizing full-core parallelization (max_workers=None -> CPU auto-detection)")
 
+    # 1. Instantiate the Brain (GNN)
+    predictor = ControlParametersPredictor(
+        weights_path=str(study_path),
+        mode="learning",
+    )
+    
+    # 2. Initialize the Optimizer
+    optimizer = CMAESOptimizer(
+        predictor_model=predictor,
+        sigma0=0.1,
+        popsize=args.popsize,
+        penalty_score=100.0,
+        seed=42,
+    )
+    
+    # 3. Initialize the Runner (Simulation Engine)
+    solver = FluidchenSolver(
+        build_path=Path("src/fluidchen_cpp/build"), 
+        source_path=Path("src/fluidchen_cpp")
+    )
+    workspace_mgr = LocalWorkspaceManager(sync_filename="sync_status.json")
+    progress_printer = RichTUIPrinter(None)
+    
+    simulation_engine = SimulationEngine(
+        solver=solver, 
+        workspace_manager=workspace_mgr,
+        progress_printer=progress_printer,
+        base_path=workspace_base_dir,
+        max_workers=os.cpu_count() or 16
+    )
+    
+    # 4. Initialize the Grader (Physics Coefficient Engine)
+    parser = CustomASCIIParser()
+    evaluator = DragCoefficientEvaluator()
+    physics_engine = PhysicsCoefficientEngine(parser, evaluator)
+
     orchestrator = OptimizationOrchestrator(
-        workspace_base_dir=str(workspace_base_dir),
-        fluidchen_build_dir="src/fluidchen_cpp/build",
-        fluidchen_source_dir="src/fluidchen_cpp",
         study_dir=str(study_path),
         training_dataset=training_dataset,
-        base_dat_template=str(template_dat),
-        domain_bounds=domain_bounds,
+        predictor=predictor,
+        simulation_engine=simulation_engine,
+        physics_engine=physics_engine,
+        optimizer=optimizer,
         num_nodes=num_nodes,
-        max_workers=None,  # full-core parallelization
+        seed=42,
     )
 
     # Trigger CMA-ES training loop
