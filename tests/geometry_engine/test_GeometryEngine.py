@@ -440,7 +440,7 @@ num_of_walls 1
         # a corner, traveling ~35*sqrt(2)=~49 cells. Both are well short of
         # the full 50-cell distance to the actual grid edge, which is the
         # property this test is verifying (the old bug used the grid edge).
-        margin = 3
+        margin = 1.0
         self.assertTrue(np.all(engine.r_max < 50 - margin))  # never reaches grid edge
         self.assertTrue(np.all(engine.r_max > 25))  # but does reach the interior box
         # Axis-aligned angles (indices 0, 2, 4, 6 for num_nodes=8) should be
@@ -565,10 +565,10 @@ num_of_walls 1
         )
         # Payload must still be fully enclosed despite the cramped box.
         self.assertTrue(np.all(final_mask[45:56, 45:56] == 3))
-        # r_max should be tiny (box half-width ~8, minus the 3-cell margin;
+        # r_max should be tiny (box half-width ~8, minus the 0.5-cell margin;
         # slightly larger for the two off-axis 60-degree angles that reach
         # nearer a box corner).
-        self.assertTrue(np.all(engine.r_max <= 8))
+        self.assertTrue(np.all(engine.r_max <= 10))
 
 if __name__ == "__main__":
     unittest.main()

@@ -563,10 +563,11 @@ class SimulationEngine:
             # Poll directories to update progress bars while tasks execute
             active_futures = list(futures.keys())
             while active_futures:
-                # Update progress for running jobs
+                next_active = []
                 for fut in active_futures:
+                    ws, task_idx = futures[fut]
                     if not fut.done():
-                        ws, task_idx = futures[fut]
+                        next_active.append(fut)
                         out_dir = output_dirs_map[ws]
                         expected = expected_files_map[ws]
                         try:
@@ -577,28 +578,26 @@ class SimulationEngine:
                             )
                         except Exception:
                             pass
-                time.sleep(0.2)
-                active_futures = [f for f in active_futures if not f.done()]
-
-            # Collect completed future statuses
-            for fut in as_completed(futures):
-                ws, task_idx = futures[fut]
-                try:
-                    return_code = fut.result()
-                    if return_code == 0:
-                        self.workspace_manager.update_sync_state(ws, "success")
-                        self.progress_printer.update_progress(
-                            task_idx, 1.0, "success"
-                        )
-                        results_map[str(ws)] = "success"
                     else:
-                        self.workspace_manager.update_sync_state(ws, "failed")
-                        self.progress_printer.update_progress(task_idx, 0.0, "failed")
-                        results_map[str(ws)] = "failed"
-                except Exception:
-                    self.workspace_manager.update_sync_state(ws, "failed")
-                    self.progress_printer.update_progress(task_idx, 0.0, "failed")
-                    results_map[str(ws)] = "failed"
+                        # Future just completed. Update sync state and progress printer immediately.
+                        try:
+                            return_code = fut.result()
+                            if return_code == 0:
+                                self.workspace_manager.update_sync_state(ws, "success")
+                                self.progress_printer.update_progress(
+                                    task_idx, 1.0, "success"
+                                )
+                                results_map[str(ws)] = "success"
+                            else:
+                                self.workspace_manager.update_sync_state(ws, "failed")
+                                self.progress_printer.update_progress(task_idx, 0.0, "failed")
+                                results_map[str(ws)] = "failed"
+                        except Exception:
+                            self.workspace_manager.update_sync_state(ws, "failed")
+                            self.progress_printer.update_progress(task_idx, 0.0, "failed")
+                            results_map[str(ws)] = "failed"
+                time.sleep(0.2)
+                active_futures = next_active
 
         self.progress_printer.finalize_display()
         return results_map

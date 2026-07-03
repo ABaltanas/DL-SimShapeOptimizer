@@ -212,7 +212,7 @@ class DragCoefficientEvaluator(BaseCoefficientEvaluator):
         if denominator == 0.0:
             raise ZeroDivisionError("Normalizing denominator is zero. Verify density, velocity, and active obstacle cells.")
             
-        cd = fx / denominator
+        cd = abs(fx / denominator)
         print(f"[DEBUG] DragCoefficientEvaluator: Fx = {fx}, Denominator = {denominator}, Cd = {cd}")
         return cd
 
@@ -221,7 +221,7 @@ class DragCoefficientEvaluator(BaseCoefficientEvaluator):
     ) -> float:
         """
         Performs 2D surface integration of boundary pressures on vertical walls.
-        Matches the user's manual calculation logic.
+        Matches the corrected physical calculation logic.
         """
         ny, nx = pressure.shape
         fx = 0.0
@@ -230,14 +230,14 @@ class DragCoefficientEvaluator(BaseCoefficientEvaluator):
         for j in range(ny):
             for i in range(nx):
                 if geometry[j, i] == 0.0:  # fluid cell
-                    # Check if it has a solid cell to its left or right
-                    is_vertical_wall = False
+                    # Solid is to the left -> fluid is on the right face of the solid.
+                    # Fluid pressure pushes the solid to the left (negative x direction).
                     if i > 0 and geometry[j, i - 1] == 1.0:
-                        is_vertical_wall = True
+                        dy = points[j + 1, i, 1] - points[j, i, 1]
+                        fx -= pressure[j, i] * dy
+                    # Solid is to the right -> fluid is on the left face of the solid.
+                    # Fluid pressure pushes the solid to the right (positive x direction).
                     if i < nx - 1 and geometry[j, i + 1] == 1.0:
-                        is_vertical_wall = True
-                        
-                    if is_vertical_wall:
                         dy = points[j + 1, i, 1] - points[j, i, 1]
                         fx += pressure[j, i] * dy
                         

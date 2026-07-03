@@ -39,7 +39,7 @@ def main():
     workspace_base_dir = Path("tmp/run_workspaces").resolve()
     os.makedirs(workspace_base_dir, exist_ok=True)
     
-    for i in range(1, 9):
+    for i in [5]:
         study_name = f"weight_study_sigma0{i}"
         sigma = round(0.1 * i, 1)
         study_path = Path("data/DeepLearning") / study_name
@@ -92,7 +92,7 @@ def main():
         popsize = int(4 + np.floor(3 * np.log(N)))
         print(f"[STUDY] GNN weights dimension N: {N} -> Calculated popsize: {popsize}")
         
-        epochs = 4
+        epochs = 30
         print(f"[STUDY] Training {study_name} for {epochs} generations with sigma0={sigma}...")
         orchestrator.train(
             max_generations=epochs,

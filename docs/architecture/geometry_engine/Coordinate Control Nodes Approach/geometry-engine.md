@@ -105,3 +105,34 @@
 
 
 * **Export Format:** saved locally as .pgm file
+
+---
+
+## 7. UML Class Diagram
+
+```mermaid
+classDiagram
+    class GeometryEngine {
+        +int num_nodes
+        +np.ndarray payload_mask
+        +np.ndarray domain_mask
+        +int ny
+        +int nx
+        +int centroid_y
+        +int centroid_x
+        +np.ndarray angles
+        +np.ndarray r_max
+        +np.ndarray last_x_coords
+        +np.ndarray last_y_coords
+        +np.ndarray last_x_spline
+        +np.ndarray last_y_spline
+        +np.ndarray fairing_mask
+        +__init__(payload_path: str, domain_path: str, num_nodes: int)
+        +generate_geometry(predicted_radii: np.ndarray, output_filename: str) np.ndarray
+        -_cardinal_spline(x_pts: np.ndarray, y_pts: np.ndarray, tension: float, n_samples: int) tuple
+        -_calculate_centroid(mask: np.ndarray) tuple
+        -_calculate_radial_constraints() np.ndarray
+        -_load_pgm(filepath: str) np.ndarray
+        -_export_pgm(mask: np.ndarray, filename: str)
+    }
+```

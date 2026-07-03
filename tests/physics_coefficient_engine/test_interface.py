@@ -124,7 +124,7 @@ class TestPhysicsCoefficientEngine(unittest.TestCase):
                 
                 # Verify specific regression average Cd for ChannelWithObstacle_C1
                 if "ChannelWithObstacle_C1" in case["sim_dir"]:
-                    self.assertAlmostEqual(cd, 0.7507168782625597, places=5)
+                    self.assertAlmostEqual(cd, 3.107788855536914, places=5)
                     
         print("[PASS] engine_integration: Verified transient averaging integration logic (calculate_coefficient) on all cases.")
 

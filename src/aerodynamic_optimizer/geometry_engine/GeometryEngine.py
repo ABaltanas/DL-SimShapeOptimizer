@@ -119,6 +119,9 @@ class GeometryEngine:
         # Step 3: Payload Constraint Imposition (The Boolean OR)
         final_binary_mask = np.logical_or(self.fairing_mask, self.payload_mask).astype(np.uint8)
         
+        # Hard crop: Ensure no solid/fairing cells exist outside the allowed constraint volume
+        final_binary_mask = np.logical_and(final_binary_mask, self.domain_mask).astype(np.uint8)
+        
         # Step 4: Fluidchen Format Conversion
         fluidchen_mask = np.zeros((self.ny, self.nx), dtype=np.uint8)
         
@@ -215,7 +218,7 @@ class GeometryEngine:
 
                 last_inside_r = r
 
-            r_max_limits[i] = max(0.1, last_inside_r - 3)
+            r_max_limits[i] = max(0.1, last_inside_r - 0.8)
 
         print(f"[DEBUG] GeometryEngine: Calculated r_max constraints: {r_max_limits}")
         return r_max_limits
