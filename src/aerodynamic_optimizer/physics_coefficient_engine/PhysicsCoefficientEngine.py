@@ -243,6 +243,78 @@ class DragCoefficientEvaluator(BaseCoefficientEvaluator):
                         
         return fx
 
+class ConstantAreaDragCoefficientEvaluator(BaseCoefficientEvaluator):
+    def __init__(self, ref_area: float = 1.0):
+        """
+        Calculates the drag coefficient (Cd) using a fixed/constant reference area
+        to prevent the optimizer from 'cheating' by altering the fairing size.
+        
+        Args:
+            ref_area (float): Constant reference area (defaults to 1.0).
+        """
+        self.ref_area = ref_area
+
+    def evaluate(
+        self,
+        parsed_data: dict,
+        fluid_density: float,
+    ) -> float:
+        """
+        Extracts horizontal drag force (Fx) and normalizes it using the fixed reference area.
+        """
+        points = parsed_data['points']
+        pressure = parsed_data['pressure']
+        geometry = parsed_data['geometry']
+        velocity = parsed_data.get('velocity', None)
+        
+        if pressure is None or geometry is None:
+            raise ValueError("Parsed snapshot data is missing cell fields ('pressure' or 'geometry').")
+            
+        # 1. Extract inflow velocity from the first column of the cell velocity field (inlet)
+        if velocity is not None:
+            inflow_velocity = float(np.mean(velocity[:, 0, 0]))
+        else:
+            inflow_velocity = 1.0
+            print("[WARNING] ConstantAreaDragCoefficientEvaluator: 'velocity' field missing. Defaulting inflow_velocity to 1.0.")
+            
+        fx = self._extract_boundary_drag(points, pressure, geometry)
+        
+        # Calculate Cd using the fixed reference area
+        denominator = 0.5 * fluid_density * (inflow_velocity ** 2) * self.ref_area
+        if denominator == 0.0:
+            raise ZeroDivisionError("Normalizing denominator is zero. Verify density, velocity, and active obstacle cells.")
+            
+        cd = abs(fx / denominator)
+        print(f"[DEBUG] ConstantAreaDragCoefficientEvaluator: Fx = {fx}, Denominator = {denominator} (Fixed ref_area = {self.ref_area}), Cd = {cd}")
+        return cd
+
+    def _extract_boundary_drag(
+        self, points: np.ndarray, pressure: np.ndarray, geometry: np.ndarray
+    ) -> float:
+        """
+        Performs 2D surface integration of boundary pressures on vertical walls.
+        Matches the corrected physical calculation logic.
+        """
+        ny, nx = pressure.shape
+        fx = 0.0
+        
+        # Loop through fluid cells to find those adjacent to solid cells horizontally
+        for j in range(ny):
+            for i in range(nx):
+                if geometry[j, i] == 0.0:  # fluid cell
+                    # Solid is to the left -> fluid is on the right face of the solid.
+                    # Fluid pressure pushes the solid to the left (negative x direction).
+                    if i > 0 and geometry[j, i - 1] == 1.0:
+                        dy = points[j + 1, i, 1] - points[j, i, 1]
+                        fx -= pressure[j, i] * dy
+                    # Solid is to the right -> fluid is on the left face of the solid.
+                    # Fluid pressure pushes the solid to the right (positive x direction).
+                    if i < nx - 1 and geometry[j, i + 1] == 1.0:
+                        dy = points[j + 1, i, 1] - points[j, i, 1]
+                        fx += pressure[j, i] * dy
+                        
+        return fx
+
 class LiftCoefficientEvaluator(BaseCoefficientEvaluator):
     def evaluate(
         self,

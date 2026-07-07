@@ -1,4 +1,4 @@
-aiohappyeyeballs==2.6.2
+aiohappyeyeballs==2.7.1
 aiohttp==3.14.1
 aiosignal==1.4.0
 asttokens==3.0.1
@@ -21,7 +21,6 @@ frozenlist==1.8.0
 fsspec==2026.6.0
 idna==3.18
 ImageIO==2.37.3
-iniconfig==2.3.0
 ipykernel==7.3.0
 ipython==9.15.0
 ipython_pygments_lexers==1.1.1
@@ -60,9 +59,8 @@ nvidia-nvtx==13.0.85
 packaging==26.2
 parso==0.8.7
 pexpect==4.9.0
-pillow==12.2.0
+pillow==12.3.0
 platformdirs==4.10.0
-pluggy==1.6.0
 prompt_toolkit==3.0.52
 propcache==0.5.2
 psutil==7.2.2
@@ -70,7 +68,6 @@ ptyprocess==0.7.0
 pure_eval==0.2.3
 Pygments==2.20.0
 pyparsing==3.3.2
-pytest==9.1.1
 python-dateutil==2.9.0.post0
 PyYAML==6.0.3
 pyzmq==27.1.0
@@ -90,7 +87,7 @@ tornado==6.5.7
 tqdm==4.68.3
 traitlets==5.15.1
 triton==3.7.1
-typing_extensions==4.15.0
+typing_extensions==4.16.0
 urllib3==2.7.0
 wcwidth==0.8.2
 xxhash==3.8.0

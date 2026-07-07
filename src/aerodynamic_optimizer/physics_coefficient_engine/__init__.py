@@ -4,6 +4,7 @@ from .PhysicsCoefficientEngine import (
     PyVistaParser,
     BaseCoefficientEvaluator,
     DragCoefficientEvaluator,
+    ConstantAreaDragCoefficientEvaluator,
     LiftCoefficientEvaluator,
     PhysicsCoefficientEngine,
 )

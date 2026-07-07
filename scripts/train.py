@@ -13,6 +13,7 @@ sys.path.insert(0, os.getcwd())
 
 from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, RichTUIPrinter
 from src.aerodynamic_optimizer.control_parameters_predictor.ControlParametersPredictor import ControlParametersPredictor
+from src.aerodynamic_optimizer.control_parameters_predictor.CorrectionFactorToRadiusRangePredictor import CorrectionFactorToRadiusRangePredictor
 from src.aerodynamic_optimizer.simulation_engine.SimulationEngine import (
     FluidchenSolver,
     LocalWorkspaceManager,
@@ -71,6 +72,19 @@ def main():
         type=int,
         default=16,
         help="Population size per generation (default: 16)"
+    )
+    parser.add_argument(
+        "--workspace-dir",
+        type=str,
+        default="tmp/run_workspaces",
+        help="Base directory for simulation workspaces (default: tmp/run_workspaces)"
+    )
+    parser.add_argument(
+        "--predictor",
+        type=str,
+        default="correction_factor",
+        choices=["control_parameters", "correction_factor"],
+        help="Predictor model approach: 'control_parameters' or 'correction_factor' (default: 'correction_factor')"
     )
     args = parser.parse_args()
 
@@ -230,15 +244,23 @@ def main():
     print(f"Loaded {len(training_dataset)} training geometry case(s).")
 
     # Initialize and run Orchestrator
-    workspace_base_dir = Path("tmp/run_workspaces").resolve()
+    workspace_base_dir = Path(args.workspace_dir).resolve()
     print(f"Using workspace directory: {workspace_base_dir}")
     print(f"Utilizing full-core parallelization (max_workers=None -> CPU auto-detection)")
 
     # 1. Instantiate the Brain (GNN)
-    predictor = ControlParametersPredictor(
-        weights_path=str(study_path),
-        mode="learning",
-    )
+    if args.predictor == "correction_factor":
+        print("[INIT] Using CorrectionFactorToRadiusRangePredictor (CorrectionFactor2RadiusRange)...")
+        predictor = CorrectionFactorToRadiusRangePredictor(
+            weights_path=str(study_path),
+            mode="learning",
+        )
+    else:
+        print("[INIT] Using ControlParametersPredictor (Standard)...")
+        predictor = ControlParametersPredictor(
+            weights_path=str(study_path),
+            mode="learning",
+        )
     
     # 2. Initialize the Optimizer
     optimizer = CMAESOptimizer(

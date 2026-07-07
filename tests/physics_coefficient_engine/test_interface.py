@@ -12,6 +12,7 @@ import io
 from src.aerodynamic_optimizer.physics_coefficient_engine import (
     CustomASCIIParser,
     DragCoefficientEvaluator,
+    ConstantAreaDragCoefficientEvaluator,
     PhysicsCoefficientEngine,
 )
 
@@ -295,6 +296,34 @@ class TestPhysicsCoefficientEngine(unittest.TestCase):
                     engine.parser.parse = original_parse
                     
         print("[PASS] divergence_trapping: Verified NaN and Inf trapped properly as simulation divergence on all cases.")
+
+    def test_constant_area_drag_evaluation(self):
+        """Test that ConstantAreaDragCoefficientEvaluator correctly computes Cd using a fixed reference area."""
+        cases = self._get_all_cases()
+        self.assertTrue(len(cases) > 0, "No cases discovered in the references directory.")
+        
+        for case in cases:
+            with self.subTest(case=case["sim_dir"]):
+                if not case["sample_vtk"]:
+                    continue
+                with contextlib.redirect_stdout(io.StringIO()):
+                    parsed = self.parser.parse(case["sample_vtk"])
+                
+                # Test with two different constant reference areas
+                ref_area_1 = 1.0
+                ref_area_2 = 2.0
+                
+                evaluator_1 = ConstantAreaDragCoefficientEvaluator(ref_area=ref_area_1)
+                evaluator_2 = ConstantAreaDragCoefficientEvaluator(ref_area=ref_area_2)
+                
+                with contextlib.redirect_stdout(io.StringIO()):
+                    cd_1 = evaluator_1.evaluate(parsed, fluid_density=1.0)
+                    cd_2 = evaluator_2.evaluate(parsed, fluid_density=1.0)
+                
+                # Drag force Fx should be identical, so Cd should scale inversely with ref_area
+                self.assertAlmostEqual(cd_1, cd_2 * 2.0, places=4)
+                
+        print("[PASS] constant_area_drag_evaluation: Verified ConstantAreaDragCoefficientEvaluator computes Cd inversely proportional to the fixed reference area.")
 
 if __name__ == "__main__":
     unittest.main()
