@@ -169,5 +169,5 @@ flowchart TD
 
 ## 7. References
 * **Algorithms:** Foundational literature on Covariance Matrix Adaptation Evolution Strategy (CMA-ES).
-* **Architecture:** Fluidchen C++ Architectural Documentation (`docs/arquitecture/overview.md`, `physics_and_discretization.md`, etc.).
+* **Architecture:** Project Python and C++ Architectural Documentation (refer to [Pipeline Orchestration Architecture](../architecture/orchestrator.md) and module specifications).
 * TBD: Specific academic papers on Zero-Shot Inference and Graph Neural Networks applied to computational fluid dynamics.

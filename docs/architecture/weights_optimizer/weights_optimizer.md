@@ -3,7 +3,7 @@
 
 ## 1. High-Level Overview
 
-* **Module Name:** `src/aerodynamic_optimizer/weight_optimizer/`
+* **Module Name:** `src/aerodynamic_optimizer/weights_optimizer/`
 * **Primary Responsibility:** Bridges the PyTorch neural network with the derivative-free CMA-ES algorithm. It acts as the master loop: extracting the network's weights, managing the generation of mutated weight populations, coordinating their evaluation through the CFD pipeline, and updating the covariance matrix to iteratively evolve better neural weights.
 * **Execution Environment:** Python.
 
@@ -61,7 +61,7 @@
 ## 5. Validation & Error Handling
 
 * **Catastrophic CFD Failures:** If a specific weight mutation generates an unphysical shape that crashes *Fluidchen* (e.g., returning a NaN or infinite drag), the execution bypasses the optimizer crash by assigning a severe static penalty score (e.g., $C_d = 100$). The `cma` library naturally avoids that region of the search space in the next generation.
-* **Checkpointing:** The flat weight vector $W_{best}$ with the lowest historical fitness is saved to disk at the end of every generation (`best_weights.pt`) to prevent data loss in case of a cluster timeout.
+* **Checkpointing:** The flat weight vector $W_{best}$ with the lowest historical fitness is saved to disk at the end of every generation (`weights/best_weights.pt`) to prevent data loss in case of a cluster timeout.
 
 ---
 

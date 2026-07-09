@@ -8,27 +8,37 @@ from matplotlib.patches import Rectangle, Polygon
 from typing import List, Dict, Any, Optional, TextIO
 
 class GeometryEditor:
-    def __init__(self) -> None:
+    def __init__(self, boundary_coords: Optional[List[List[float]]] = None) -> None:
         # Data storage initialization
         self.cases: List[Dict[str, Any]] = []
         self.current_id: int = 1
         self.current_payload: Optional[List[List[float]]] = None
         self.current_constraint: Optional[List[List[float]]] = None
-        self.boundary_coords: List[List[float]] = [[0.0, 0.0], [10.0, 0.0], [10.0, 2.0], [0.0, 2.0]]
+        if boundary_coords is None:
+            self.boundary_coords = [[0.0, 0.0], [10.0, 0.0], [10.0, 2.0], [0.0, 2.0]]
+        else:
+            self.boundary_coords = boundary_coords
 
         # Matplotlib figure setup
         self.fig: plt.Figure
         self.ax: plt.Axes
         self.fig, self.ax = plt.subplots(figsize=(10, 5))
         plt.subplots_adjust(bottom=0.3)
-        self.ax.set_xlim(0.0, 10.0)
-        self.ax.set_ylim(0.0, 2.0)
+        
+        xs = [pt[0] for pt in self.boundary_coords]
+        ys = [pt[1] for pt in self.boundary_coords]
+        xmin, xmax = min(xs), max(xs)
+        ymin, ymax = min(ys), max(ys)
+        
+        self.ax.set_xlim(xmin, xmax)
+        self.ax.set_ylim(ymin, ymax)
+        self.ax.set_aspect('equal', adjustable='box')
         self.ax.set_title(f"Case {self.current_id}: Draw Payload and Constraint")
         self.ax.grid(True)
 
         # Draw static boundary box
-        bound_rect: Rectangle = Rectangle((0.0, 0.0), 10.0, 2.0, fill=False, edgecolor='black', linewidth=2)
-        self.ax.add_patch(bound_rect)
+        bound_poly: Polygon = Polygon(self.boundary_coords, closed=True, fill=False, edgecolor='black', linewidth=2)
+        self.ax.add_patch(bound_poly)
 
         # GUI Elements configuration
         ax_radio: plt.Axes = plt.axes([0.05, 0.05, 0.25, 0.15])
@@ -192,8 +202,6 @@ class GeometryVisualizer:
     def draw_case(self, index: int) -> None:
         """Renders the geometry polygons for a specific case index."""
         self.ax.clear()
-        self.ax.set_xlim(0.0, 10.0)
-        self.ax.set_ylim(0.0, 2.0)
         self.ax.grid(True)
 
         case_data: Dict[str, Any] = self.cases[index]
@@ -205,6 +213,17 @@ class GeometryVisualizer:
         constraint_coords: List[List[float]] = inputs.get("constraint_coords", [])
 
         self.ax.set_title(f"Visualizing Case ID: {case_id} ({index + 1}/{self.total_cases})")
+
+        # Set axes limits based on boundary coordinates
+        if boundary_coords:
+            xs = [pt[0] for pt in boundary_coords]
+            ys = [pt[1] for pt in boundary_coords]
+            self.ax.set_xlim(min(xs), max(xs))
+            self.ax.set_ylim(min(ys), max(ys))
+        else:
+            self.ax.set_xlim(0.0, 10.0)
+            self.ax.set_ylim(0.0, 2.0)
+        self.ax.set_aspect('equal', adjustable='box')
 
         # Draw Boundary
         if boundary_coords:
@@ -241,16 +260,67 @@ class GeometryVisualizer:
 
 
 def main() -> None:
-    # 1. Prompt user for operation mode
-    mode: str = input("Do you want to 'create' new geometries or 'visualize' existing ones? (create/visualize): ").strip().lower()
+    import argparse
+    parser = argparse.ArgumentParser(description="Geometry Editor and Visualizer")
+    parser.add_argument(
+        "--mode",
+        choices=["create", "visualize"],
+        help="Operation mode: 'create' or 'visualize'. If not specified, prompts the user."
+    )
+    parser.add_argument(
+        "--boundary-coords",
+        type=str,
+        help="Boundary coordinates. Can be a JSON list of coordinate pairs "
+             "(e.g. '[[0.0,0.0],[10.0,0.0],[10.0,2.0],[0.0,2.0]]') or "
+             "a space-separated list of x,y coordinates (e.g. '0,0 10,0 10,2 0,2')."
+    )
+    parser.add_argument(
+        "--json-path",
+        type=str,
+        help="Path to the JSON file to visualize (for 'visualize' mode)."
+    )
+    
+    args = parser.parse_args()
+
+    # Parse boundary_coords if provided
+    boundary_coords = None
+    if args.boundary_coords:
+        try:
+            # Try to parse as JSON first
+            boundary_coords = json.loads(args.boundary_coords)
+            if not isinstance(boundary_coords, list) or not all(isinstance(pt, list) and len(pt) == 2 for pt in boundary_coords):
+                raise ValueError("JSON must be a list of 2-element lists")
+        except Exception:
+            # Fallback to space-separated coordinates
+            try:
+                pairs = args.boundary_coords.strip().split()
+                boundary_coords = []
+                for p in pairs:
+                    x, y = map(float, p.split(','))
+                    boundary_coords.append([x, y])
+            except Exception as e:
+                print(f"[ERROR] Failed to parse boundary-coords: {e}")
+                print("\nExamples of correct usage:")
+                print("1. As a JSON list:")
+                print("   python scripts/inputcase_generator.py --boundary-coords \"[[0.0,0.0],[10.0,0.0],[10.0,2.0],[0.0,2.0]]\"")
+                print("2. As space-separated coordinate pairs (x,y):")
+                print("   python scripts/inputcase_generator.py --boundary-coords \"0,0 10,0 10,2 0,2\"")
+                sys.exit(1)
+
+    # Determine mode
+    mode = args.mode
+    if not mode:
+        mode = input("Do you want to 'create' new geometries or 'visualize' existing ones? (create/visualize): ").strip().lower()
 
     if mode == "create":
         print("[INIT] Starting Geometry Editor...")
         # Retain reference to prevent garbage collection of interactive widgets
-        editor_app: GeometryEditor = GeometryEditor()
+        editor_app: GeometryEditor = GeometryEditor(boundary_coords=boundary_coords)
         
     elif mode == "visualize":
-        json_path: str = input("Enter the relative or absolute path to the JSON file: ").strip()
+        json_path = args.json_path
+        if not json_path:
+            json_path = input("Enter the relative or absolute path to the JSON file: ").strip()
         if not os.path.exists(json_path):
             print(f"[ERROR] File not found at path: {json_path}")
             sys.exit(1)

@@ -32,3 +32,4 @@ venv/
 .venv/
 
 tests/orchestrator/test_results/
+inference/

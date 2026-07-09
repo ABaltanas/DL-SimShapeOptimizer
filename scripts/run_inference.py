@@ -1,9 +1,11 @@
 #!/usr/bin/env python
 import argparse
+import re
 import os
 import sys
 import shutil
 import json
+from typing import List, Dict, Any, Tuple
 import numpy as np
 import yaml
 import torch
@@ -144,6 +146,9 @@ def plot_physical_geometry(
     domain_bounds: dict,
     num_nodes: int,
     output_png_path: Path,
+    payload_linewidth: float = 1.5,
+    constraint_linewidth: float = 1.5,
+    spline_linewidth: float = 2.5,
 ) -> None:
     """Reconstructs GeometryEngine in pixel space and maps coordinates to physical units for visualization."""
     try:
@@ -196,16 +201,16 @@ def plot_physical_geometry(
 
         # Constraint Box
         closed_constraint = np.vstack([constraint, constraint[0]])
-        ax.plot(closed_constraint[:, 0], closed_constraint[:, 1], color="green", linestyle="--", linewidth=1.5, label="Constraint Box")
+        ax.plot(closed_constraint[:, 0], closed_constraint[:, 1], color="green", linestyle="--", linewidth=constraint_linewidth, label="Constraint Box")
 
         # Payload
         closed_payload = np.vstack([payload, payload[0]])
-        ax.plot(closed_payload[:, 0], closed_payload[:, 1], color="red", linestyle="-", linewidth=1.5, label="Payload")
+        ax.plot(closed_payload[:, 0], closed_payload[:, 1], color="red", linestyle="-", linewidth=payload_linewidth, label="Payload")
         payload_poly = patches.Polygon(payload, closed=True, facecolor="red", alpha=0.15, hatch="///", edgecolor="red")
         ax.add_patch(payload_poly)
 
         # Spline
-        ax.plot(spline_x, spline_y, color="magenta", linestyle="-", linewidth=2.5, label="Predicted Fairing (B-Spline)")
+        ax.plot(spline_x, spline_y, color="magenta", linestyle="-", linewidth=spline_linewidth, label="Predicted Fairing (B-Spline)")
 
         # Control Points
         ax.scatter(nodes_x, nodes_y, color="blue", s=60, zorder=5, label="Control Points")
@@ -239,6 +244,9 @@ def generate_interactive_html(
     domain_bounds: dict,
     num_nodes: int,
     output_html_path: Path,
+    payload_linewidth: float = 1.5,
+    constraint_linewidth: float = 1.5,
+    spline_linewidth: float = 2.5,
 ) -> None:
     """Generates a standalone, interactive HTML/JS page containing an interactive canvas with controls to pan, zoom, and toggle layers."""
     try:
@@ -291,6 +299,9 @@ def generate_interactive_html(
             "constraint_pixels": constraint_pixels,
             "boundary_pixels": boundary_pixels,
             "mask": result["mask"].tolist(),
+            "payload_linewidth": float(payload_linewidth),
+            "constraint_linewidth": float(constraint_linewidth),
+            "spline_linewidth": float(spline_linewidth),
         }
 
         html_template = """<!DOCTYPE html>
@@ -377,6 +388,50 @@ def generate_interactive_html(
         .stat-value.cd {
             color: #d97706;
             font-size: 18px;
+        }
+        .slider-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+        .slider-label-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 14px;
+            font-weight: 500;
+        }
+        .slider-val {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-weight: 600;
+            background: rgba(255, 255, 255, 0.4);
+            padding: 2px 6px;
+            border-radius: 4px;
+            border: 1px solid var(--border-color);
+        }
+        .range-input {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: var(--border-color);
+            outline: none;
+            margin: 4px 0;
+        }
+        .range-input::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--accent-tertiary);
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+        .range-input::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
         }
         .controls-group {
             display: flex;
@@ -594,6 +649,33 @@ def generate_interactive_html(
             </div>
         </div>
 
+        <div style="margin-top: 16px;">
+            <div class="section-title">Line Thickness</div>
+            <div class="controls-group">
+                <div class="slider-group">
+                    <div class="slider-label-row">
+                        <span>B-Spline Fairing</span>
+                        <span class="slider-val" id="val-spline-thick">2.5</span>
+                    </div>
+                    <input type="range" class="range-input" id="thick-spline" min="0.5" max="10.0" step="0.5" value="2.5">
+                </div>
+                <div class="slider-group">
+                    <div class="slider-label-row">
+                        <span>Solid Payload</span>
+                        <span class="slider-val" id="val-payload-thick">1.5</span>
+                    </div>
+                    <input type="range" class="range-input" id="thick-payload" min="0.5" max="10.0" step="0.5" value="1.5">
+                </div>
+                <div class="slider-group">
+                    <div class="slider-label-row">
+                        <span>Constraint Volume</span>
+                        <span class="slider-val" id="val-constraint-thick">1.5</span>
+                    </div>
+                    <input type="range" class="range-input" id="thick-constraint" min="0.5" max="10.0" step="0.5" value="1.5">
+                </div>
+            </div>
+        </div>
+
         <div style="margin-top: auto; display: flex; flex-direction: column; gap: 8px;">
             <button class="btn btn-primary" id="btn-reset">Reset View</button>
             <button class="btn" id="btn-fit">Fit to Boundary</button>
@@ -689,6 +771,10 @@ def generate_interactive_html(
             const showPayload = document.getElementById('layer-payload').checked;
             const showConstraint = document.getElementById('layer-constraint').checked;
 
+            const splineLineWidth = parseFloat(document.getElementById('thick-spline').value);
+            const payloadLineWidth = parseFloat(document.getElementById('thick-payload').value);
+            const constraintLineWidth = parseFloat(document.getElementById('thick-constraint').value);
+
             if (showCells) {
                 for (let r = 0; r < ny; r++) {
                     for (let c = 0; c < nx; c++) {
@@ -723,7 +809,7 @@ def generate_interactive_html(
             }
 
             if (showConstraint) {
-                ctx.lineWidth = 0.15;
+                ctx.lineWidth = constraintLineWidth * 0.1;
                 ctx.strokeStyle = COLORS.constraint;
                 ctx.setLineDash([0.3, 0.2]);
                 ctx.beginPath();
@@ -737,7 +823,7 @@ def generate_interactive_html(
             }
 
             if (showPayload) {
-                ctx.lineWidth = 0.15;
+                ctx.lineWidth = payloadLineWidth * 0.1;
                 ctx.strokeStyle = COLORS.payloadStroke;
                 ctx.fillStyle = 'rgba(239, 68, 68, 0.15)';
                 ctx.beginPath();
@@ -751,7 +837,7 @@ def generate_interactive_html(
             }
 
             if (showSpline) {
-                ctx.lineWidth = 0.25;
+                ctx.lineWidth = splineLineWidth * 0.1;
                 ctx.strokeStyle = COLORS.spline;
                 ctx.beginPath();
                 geometryData.spline_x.forEach((xVal, idx) => {
@@ -824,6 +910,30 @@ def generate_interactive_html(
             document.getElementById(id).addEventListener('change', draw);
         });
 
+        // Initialize values from geometryData (which comes from Python)
+        const initSplineThick = geometryData.spline_linewidth || 2.5;
+        const initPayloadThick = geometryData.payload_linewidth || 1.5;
+        const initConstraintThick = geometryData.constraint_linewidth || 1.5;
+
+        // Set initial slider positions and text labels
+        document.getElementById('thick-spline').value = initSplineThick;
+        document.getElementById('val-spline-thick').innerText = initSplineThick.toFixed(1);
+        document.getElementById('thick-payload').value = initPayloadThick;
+        document.getElementById('val-payload-thick').innerText = initPayloadThick.toFixed(1);
+        document.getElementById('thick-constraint').value = initConstraintThick;
+        document.getElementById('val-constraint-thick').innerText = initConstraintThick.toFixed(1);
+
+        // Add event listeners for thickness sliders
+        ['thick-spline', 'thick-payload', 'thick-constraint'].forEach(id => {
+            const input = document.getElementById(id);
+            const valLabel = document.getElementById(`val-${id.replace('thick-', '')}-thick`);
+            input.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                valLabel.innerText = val.toFixed(1);
+                draw();
+            });
+        });
+
         document.getElementById('btn-reset').addEventListener('click', resetView);
         document.getElementById('btn-fit').addEventListener('click', fitToBoundary);
 
@@ -844,37 +954,25 @@ def generate_interactive_html(
         print(f"[WARNING] Error generating interactive HTML plot: {e}")
 
 
-def main():
-    parser = argparse.ArgumentParser(
-        description="Run GNN model inference, emulate simulation pipeline, and plot results for a specific case."
-    )
-    parser.add_argument(
-        "folder_name",
-        type=str,
-        help="Model directory name (e.g. inputCases4_MultiPayloadC...) under data/DeepLearning/ or absolute path."
-    )
-    parser.add_argument(
-        "input_value",
-        type=str,
-        nargs="?",
-        default="1",
-        help="Input Case ID from geometries.json (e.g. 1), path to a geometry JSON file, or raw JSON string."
-    )
-    parser.add_argument(
-        "--output-dir",
-        type=str,
-        default=None,
-        help="Output directory to save plots. Defaults to model_dir/plots/inference/case_<ID>"
-    )
-    args = parser.parse_args()
-
+def run_single_inference(
+    folder_name: str,
+    payload_coords: np.ndarray,
+    constraint_coords: np.ndarray,
+    boundary_coords: np.ndarray,
+    case_label: str,
+    output_dir_str: str = None,
+    payload_linewidth: float = 1.5,
+    constraint_linewidth: float = 1.5,
+    spline_linewidth: float = 2.5,
+) -> dict:
+    """Executes the full GNN inference and CFD simulation pipeline for a single input case."""
     # 1. Resolve study directory path
-    study_path = Path(args.folder_name)
+    study_path = Path(folder_name)
     if not study_path.exists():
-        study_path = Path("data/DeepLearning") / args.folder_name
+        study_path = Path("data/DeepLearning") / folder_name
 
     if not study_path.exists() or not study_path.is_dir():
-        print(f"Error: Model study directory not found: {args.folder_name}")
+        print(f"Error: Model study directory not found: {folder_name}")
         sys.exit(1)
 
     study_path = study_path.resolve()
@@ -886,7 +984,11 @@ def main():
         sys.exit(1)
 
     with open(config_yaml_path, "r") as f:
-        config = yaml.safe_load(f)
+        try:
+            config = yaml.safe_load(f)
+        except Exception as e:
+            print(f"Error reading config.yaml: {e}")
+            sys.exit(1)
 
     try:
         num_nodes = config["architecture"]["mlp"]["output_features"]
@@ -894,67 +996,28 @@ def main():
         print("Error: Could not extract output_features from config.yaml")
         sys.exit(1)
 
-    # 3. Load case coordinates
-    payload_coords, constraint_coords, boundary_coords = None, None, None
-    case_label = "custom"
-
-    # Try parsing input_value as integer Case ID
-    try:
-        case_id = int(args.input_value)
-        case_label = f"case_{case_id}"
-        geom_json_path = study_path / "geometry" / "geometries.json"
-        if not geom_json_path.exists():
-            print(f"Error: geometries.json not found at {geom_json_path}")
-            sys.exit(1)
-
-        with open(geom_json_path, "r", encoding="utf-8") as f:
-            geometries_data = json.load(f)
-
-        for entry in geometries_data:
-            if entry.get("id") == case_id:
-                payload_coords = np.array(entry["input"]["payload_coords"], dtype=float)
-                constraint_coords = np.array(entry["input"]["constraint_coords"], dtype=float)
-                boundary_coords = np.array(entry["input"]["boundary_coords"], dtype=float)
-                break
-
-        if payload_coords is None:
-            print(f"Error: Case ID {case_id} not found in geometries.json")
-            sys.exit(1)
-
-    except ValueError:
-        # Check if input_value is a valid file path
-        if os.path.exists(args.input_value):
-            try:
-                with open(args.input_value, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                payload_coords = np.array(data["payload_coords"], dtype=float)
-                constraint_coords = np.array(data["constraint_coords"], dtype=float)
-                boundary_coords = np.array(data["boundary_coords"], dtype=float)
-            except Exception as e:
-                print(f"Error loading custom geometry JSON file {args.input_value}: {e}")
-                sys.exit(1)
-        else:
-            # Try parsing input_value as raw JSON string
-            try:
-                data = json.loads(args.input_value)
-                payload_coords = np.array(data["payload_coords"], dtype=float)
-                constraint_coords = np.array(data["constraint_coords"], dtype=float)
-                boundary_coords = np.array(data["boundary_coords"], dtype=float)
-            except Exception as e:
-                print(f"Error: Could not parse input_value as Case ID, file path, or JSON. Error: {e}")
-                sys.exit(1)
-
     # Validate coordinate array shapes
     for name, arr in [("payload_coords", payload_coords), ("constraint_coords", constraint_coords), ("boundary_coords", boundary_coords)]:
         if arr.ndim != 2 or arr.shape[1] != 2:
             print(f"Error: {name} must have shape [N, 2], got {arr.shape}")
             sys.exit(1)
 
-    # 4. Resolve output directory
-    if args.output_dir:
-        output_dir = Path(args.output_dir).resolve()
+    # 3. Resolve output directory
+    if output_dir_str:
+        output_dir = Path(output_dir_str).resolve()
     else:
-        output_dir = study_path / "plots" / "inference" / case_label
+        parent_dir = study_path / "plots" / "inference"
+        parent_dir.mkdir(parents=True, exist_ok=True)
+        max_idx = 0
+        for item in parent_dir.iterdir():
+            if item.is_dir():
+                match = re.match(r"^inference_(\d+)$", item.name)
+                if match:
+                    idx = int(match.group(1))
+                    if idx > max_idx:
+                        max_idx = idx
+        next_idx = max_idx + 1
+        output_dir = parent_dir / f"inference_{next_idx}"
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -978,7 +1041,6 @@ def main():
     workspaces_dir.mkdir(parents=True, exist_ok=True)
 
     # 6. Instantiate Optimizer components
-    # (Dummy Optimizer & Setup for Orchestrator constructor requirements)
     predictor = CorrectionFactorToRadiusRangePredictor(
         weights_path=str(study_path),
         mode="learning", # Initiated in learning mode to setup directory paths internally
@@ -1019,8 +1081,6 @@ def main():
     # 8. Execute Inference
     print("\n=== Stage 1: Running Zero-Shot Inference ===")
     try:
-        # infer handles forward propagation, mesh generation, dat file generation,
-        # fluidchen solver run, and drag coefficient calculations
         result = orchestrator.infer(
             unseen_payload_coords=payload_coords,
             unseen_constraint_coords=constraint_coords,
@@ -1030,7 +1090,7 @@ def main():
         )
     except Exception as e:
         print(f"\n[ERROR] Inference execution failed: {e}")
-        sys.exit(1)
+        raise e
 
     # 9. Display resultant geometry and cd in the terminal
     print("\n" + "=" * 70)
@@ -1048,7 +1108,6 @@ def main():
 
     # 10. Generate Physical Geometry and Velocity Field Plots
     print("\n=== Stage 2: Plot Generation ===")
-    # 10a. Geometry Plot
     plot_physical_geometry(
         payload=payload_coords,
         constraint=constraint_coords,
@@ -1056,10 +1115,12 @@ def main():
         result=result,
         domain_bounds=orchestrator.domain_bounds,
         num_nodes=num_nodes,
-        output_png_path=output_dir / "geometry_inference.png"
+        output_png_path=output_dir / "geometry_inference.png",
+        payload_linewidth=payload_linewidth,
+        constraint_linewidth=constraint_linewidth,
+        spline_linewidth=spline_linewidth,
     )
 
-    # 10b. Velocity Field Plot
     vtk_dir = Path(result["vtk_output_dir"])
     vtk_files = sorted(list(vtk_dir.glob("*.vtk")))
     if vtk_files:
@@ -1068,7 +1129,6 @@ def main():
     else:
         print("[WARNING] No VTK files found, skipping velocity field plot.")
 
-    # 10c. Generate Interactive HTML Plot
     print("\n=== Stage 3: Interactive Plot Generation ===")
     generate_interactive_html(
         payload=payload_coords,
@@ -1077,11 +1137,240 @@ def main():
         result=result,
         domain_bounds=orchestrator.domain_bounds,
         num_nodes=num_nodes,
-        output_html_path=output_dir / "interactive_plot.html"
+        output_html_path=output_dir / "interactive_plot.html",
+        payload_linewidth=payload_linewidth,
+        constraint_linewidth=constraint_linewidth,
+        spline_linewidth=spline_linewidth,
     )
 
     print(f"\nInference execution and emulation completed successfully.")
     print(f"Result files and plots saved at: {output_dir}\n")
+    return result
+
+
+def parse_input_value(input_value: str, study_path: Path) -> List[Dict[str, Any]]:
+    """
+    Parses input_value which can be:
+    - An integer Case ID (loads from study_path/geometry/geometries.json or default files)
+    - A path to a JSON file containing either a single case or a list of cases
+    - A raw JSON string containing either a single case or a list of cases
+    
+    Returns a list of dicts with keys:
+    - 'case_id': int or str
+    - 'payload_coords': np.ndarray
+    - 'constraint_coords': np.ndarray
+    - 'boundary_coords': np.ndarray
+    """
+    # 1. Try parsing as an integer case ID
+    try:
+        case_id = int(input_value)
+        geom_json_path = study_path / "geometry" / "geometries.json"
+        
+        # Check fallbacks if geom_json_path does not exist
+        if not geom_json_path.exists():
+            fallback_paths = [
+                Path("data/DeepLearning/geomtries.json"),
+                Path("data/geomtries.json"),
+                Path("geometries.json")
+            ]
+            for p in fallback_paths:
+                if p.exists():
+                    geom_json_path = p
+                    break
+
+        if not geom_json_path.exists():
+            print(f"Error: geometries.json not found at {geom_json_path}")
+            sys.exit(1)
+
+        with open(geom_json_path, "r", encoding="utf-8") as f:
+            geometries_data = json.load(f)
+
+        for entry in geometries_data:
+            if entry.get("id") == case_id:
+                inputs = entry.get("input", {})
+                return [{
+                    "case_id": case_id,
+                    "payload_coords": np.array(inputs["payload_coords"], dtype=float),
+                    "constraint_coords": np.array(inputs["constraint_coords"], dtype=float),
+                    "boundary_coords": np.array(inputs["boundary_coords"], dtype=float)
+                }]
+        
+        print(f"Error: Case ID {case_id} not found in geometries.json")
+        sys.exit(1)
+    except ValueError:
+        pass
+
+    # 2. Check if input_value is a valid file path or JSON string
+    data = None
+    if os.path.exists(input_value):
+        try:
+            with open(input_value, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception as e:
+            print(f"Error loading custom geometry JSON file {input_value}: {e}")
+            sys.exit(1)
+    else:
+        # Try parsing input_value as raw JSON string
+        try:
+            data = json.loads(input_value)
+        except Exception as e:
+            print(f"Error: Could not parse input_value as Case ID, file path, or JSON. Error: {e}")
+            sys.exit(1)
+
+    # 3. Process loaded JSON data (can be list of cases or a single case dict)
+    if isinstance(data, list):
+        cases = []
+        for idx, entry in enumerate(data):
+            case_id = entry.get("id", idx + 1)
+            inputs = entry.get("input", entry)
+            if "payload_coords" in inputs and "constraint_coords" in inputs and "boundary_coords" in inputs:
+                cases.append({
+                    "case_id": case_id,
+                    "payload_coords": np.array(inputs["payload_coords"], dtype=float),
+                    "constraint_coords": np.array(inputs["constraint_coords"], dtype=float),
+                    "boundary_coords": np.array(inputs["boundary_coords"], dtype=float)
+                })
+            else:
+                print(f"[WARNING] Skipping case index {idx} because it is missing required coords.")
+        return cases
+    elif isinstance(data, dict):
+        inputs = data.get("input", data)
+        case_id = data.get("id", 1)
+        if "payload_coords" in inputs and "constraint_coords" in inputs and "boundary_coords" in inputs:
+            return [{
+                "case_id": case_id,
+                "payload_coords": np.array(inputs["payload_coords"], dtype=float),
+                "constraint_coords": np.array(inputs["constraint_coords"], dtype=float),
+                "boundary_coords": np.array(inputs["boundary_coords"], dtype=float)
+            }]
+        else:
+            print("Error: JSON dict must contain payload_coords, constraint_coords, and boundary_coords.")
+            sys.exit(1)
+    else:
+        print("Error: Parsed JSON data must be a list of cases or a single case dictionary.")
+        sys.exit(1)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Run GNN model inference, emulate simulation pipeline, and plot results for one or more cases."
+    )
+    parser.add_argument(
+        "folder_name",
+        type=str,
+        help="Model directory name under data/DeepLearning/ or absolute path."
+    )
+    parser.add_argument(
+        "input_value",
+        type=str,
+        nargs="?",
+        default="1",
+        help="Input Case ID, path to a geometry JSON file (single case or batch of cases), or raw JSON string."
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=str,
+        default=None,
+        help="Output directory to save plots. Defaults to study_dir/plots/inference/inference_<N> for each run."
+    )
+    parser.add_argument(
+        "--payload-linewidth",
+        type=float,
+        default=1.5,
+        help="Line width for the solid payload in plots (default: 1.5)"
+    )
+    parser.add_argument(
+        "--constraint-linewidth",
+        type=float,
+        default=1.5,
+        help="Line width for the constraint volume in plots (default: 1.5)"
+    )
+    parser.add_argument(
+        "--spline-linewidth",
+        type=float,
+        default=2.5,
+        help="Line width for the predicted B-spline fairing in plots (default: 2.5)"
+    )
+    args = parser.parse_args()
+
+    # Resolve study directory path to locate geometries.json if needed
+    study_path = Path(args.folder_name)
+    if not study_path.exists():
+        study_path = Path("data/DeepLearning") / args.folder_name
+    study_path = study_path.resolve()
+
+    # Parse all cases
+    cases = parse_input_value(args.input_value, study_path)
+    
+    if not cases:
+        print("[ERROR] No valid cases found to process.")
+        sys.exit(1)
+
+    if len(cases) == 1:
+        # Single case execution
+        case = cases[0]
+        case_id = case["case_id"]
+        run_single_inference(
+            folder_name=str(study_path),
+            payload_coords=case["payload_coords"],
+            constraint_coords=case["constraint_coords"],
+            boundary_coords=case["boundary_coords"],
+            case_label=f"case_{case_id}" if isinstance(case_id, int) else str(case_id),
+            output_dir_str=args.output_dir,
+            payload_linewidth=args.payload_linewidth,
+            constraint_linewidth=args.constraint_linewidth,
+            spline_linewidth=args.spline_linewidth,
+        )
+    else:
+        # Batch cases execution
+        print("=" * 70)
+        print("                     BATCH CFD INFERENCE PIPELINE")
+        print("=" * 70)
+        print(f"Model Directory:  {study_path}")
+        print(f"Total Cases Found: {len(cases)}")
+        print("=" * 70)
+        
+        summary_results = []
+        for idx, case in enumerate(cases):
+            case_id = case["case_id"]
+            case_label = f"case_{case_id}" if isinstance(case_id, int) else str(case_id)
+            print(f"\n[BATCH] Processing case {idx + 1}/{len(cases)} ({case_label})...")
+            
+            try:
+                result = run_single_inference(
+                    folder_name=str(study_path),
+                    payload_coords=case["payload_coords"],
+                    constraint_coords=case["constraint_coords"],
+                    boundary_coords=case["boundary_coords"],
+                    case_label=case_label,
+                    output_dir_str=args.output_dir,
+                    payload_linewidth=args.payload_linewidth,
+                    constraint_linewidth=args.constraint_linewidth,
+                    spline_linewidth=args.spline_linewidth,
+                )
+                summary_results.append({
+                    "id": case_id,
+                    "cd": f"{result['drag_coefficient']:.6f}",
+                    "status": "Success"
+                })
+            except Exception as e:
+                print(f"[ERROR] Inference failed for Case ID {case_id}: {e}")
+                summary_results.append({
+                    "id": case_id,
+                    "cd": "failed",
+                    "status": f"Failed ({type(e).__name__})"
+                })
+        
+        # Print final batch summary
+        print("\n" + "=" * 70)
+        print("                         BATCH RUN SUMMARY")
+        print("=" * 70)
+        print(f"{'Case ID':<12}{'Drag Coeff (Cd)':<22}{'Status'}")
+        print("-" * 70)
+        for res in summary_results:
+            print(f"{res['id']:<12}{res['cd']:<22}{res['status']}")
+        print("=" * 70)
+        print("Batch inference run completed.\n")
 
 
 if __name__ == "__main__":

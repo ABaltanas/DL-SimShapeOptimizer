@@ -225,30 +225,30 @@ classDiagram
 ## 2. Component Design Specifications
 
 ### 🚀 Pipeline Orchestrator
-* **Source Code**: [orchestrator.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/src/aerodynamic_optimizer/orchestrator.py)
+* **Source Code**: [orchestrator.py](../../src/aerodynamic_optimizer/orchestrator.py)
 * **Description**: Coordinates all engines. It manages the training loop callback (`_evaluate_batch_callback`) by instantiating the optimizer and passing geometries forward. During inference (`infer`), it loads checkpoints and produces zero-shot results.
 
 ### 🧠 Control Parameters Predictor (GNN + MLP)
-* **Source Code**: [ControlParametersPredictor.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/src/aerodynamic_optimizer/control_parameters_predictor/ControlParametersPredictor.py)
+* **Source Code**: [ControlParametersPredictor.py](../../src/aerodynamic_optimizer/control_parameters_predictor/ControlParametersPredictor.py)
 * **Description**: Translates continuous geometries to graphs using `prepare_graph_input`. Evaluates the graph structure to predict radial values. Operates in two distinct modes: `"learning"` (weight tuning via CMA-ES) and `"execution"` (inference only).
 
 ### 📐 Geometry Engine
-* **Source Code**: [GeometryEngine.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/src/aerodynamic_optimizer/geometry_engine/GeometryEngine.py)
+* **Source Code**: [GeometryEngine.py](../../src/aerodynamic_optimizer/geometry_engine/GeometryEngine.py)
 * **Description**: Translates polar coordinate predictions to Cartesian coordinates, evaluates closed cardinal splines, and uses morphological operations to generate a binary mask. Applies a Boolean `OR` constraint to guarantee containment of the payload.
 
 ### ⚙️ Simulation Engine
-* **Source Code**: [SimulationEngine.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/src/aerodynamic_optimizer/simulation_engine/SimulationEngine.py)
+* **Source Code**: [SimulationEngine.py](../../src/aerodynamic_optimizer/simulation_engine/SimulationEngine.py)
 * **Description**: Handles simulation runs, parallel processing, and workspace synchronizations.
   * **Solvers**: Wraps custom C++ execution wrappers (e.g. `FluidchenSolver`).
   * **Workspace Management**: Checks if files are out-of-sync or modified based on SHA-256 hashes of inputs (`LocalWorkspaceManager`).
   * **Reporting**: Implements cursor-controlled terminal progress updates (`MinimalistConsolePrinter`).
 
 ### 📊 Physics Coefficient Engine
-* **Source Code**: [PhysicsCoefficientEngine.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/src/aerodynamic_optimizer/physics_coefficient_engine/PhysicsCoefficientEngine.py)
+* **Source Code**: [PhysicsCoefficientEngine.py](../../src/aerodynamic_optimizer/physics_coefficient_engine/PhysicsCoefficientEngine.py)
 * **Description**: Computes aerodynamic coefficients (e.g. `Cd`) over simulation outputs.
   * **Parsers**: Custom ASCII parser (`CustomASCIIParser`) that decodes structured VTK files without external library dependencies.
   * **Evaluators**: Implements boundary-pressure integration algorithms (`DragCoefficientEvaluator`).
 
 ### 📈 Weights Optimizer
-* **Source Code**: [cmaes_loop.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/src/aerodynamic_optimizer/weights_optimizer/cmaes_loop.py)
+* **Source Code**: [cmaes_loop.py](../../src/aerodynamic_optimizer/weights_optimizer/cmaes_loop.py)
 * **Description**: Implements the derivative-free CMA-ES evolutionary loop. Mutates network weights and processes batch evaluations through the orchestrator.

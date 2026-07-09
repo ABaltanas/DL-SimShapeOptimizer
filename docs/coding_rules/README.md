@@ -8,15 +8,15 @@ Please read and follow these guidelines when writing code or contributing to the
 
 ## 📌 Coding Rule Modules
 
-### 🐍 [Python Coding Rules](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/docs/coding_rules/python_rules.md)
+### 🐍 [Python Coding Rules](python_rules.md)
 Guidelines for Python codebase style, naming conventions, type hinting, and formatter configurations.
 * **Key Topics:** PEP 8, Type Hinting, Docstrings (NumPy style), Linters/Formatters.
 
-### 🌿 [Git & Workflow Rules](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/docs/coding_rules/git_rules.md)
+### 🌿 [Git & Workflow Rules](git_rules.md)
 Guidelines for clean repository maintenance, committing, and branching.
 * **Key Topics:** Conventional Commits, Branch Naming, Submodule Management.
 
-### 🧪 [Testing & Validation Rules](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/docs/coding_rules/testing_rules.md)
+### 🧪 [Testing & Validation Rules](testing_rules.md)
 Procedures for writing tests and validating physical optimization algorithms.
 * **Key Topics:** PyTest, Unit vs. Integration, Mocking CFD outputs.
 

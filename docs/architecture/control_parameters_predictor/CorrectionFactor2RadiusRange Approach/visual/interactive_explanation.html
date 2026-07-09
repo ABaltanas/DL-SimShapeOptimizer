@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GNN Correction Factor Visualization</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap');
+        
+        :root {
+            --bg-color: #0b0f19;
+            --card-bg: rgba(22, 28, 45, 0.7);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent-green: #10b981;
+            --accent-green-glow: rgba(16, 185, 129, 0.3);
+            --accent-blue: #3b82f6;
+            --accent-red: #ef4444;
+            --accent-yellow: #f59e0b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(59, 130, 246, 0.05) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(16, 185, 129, 0.05) 0%, transparent 40%);
+        }
+
+        header {
+            width: 100%;
+            max-width: 1200px;
+            padding: 2.5rem 1.5rem 1.5rem 1.5rem;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #fff 0%, var(--text-secondary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 0.5rem;
+            letter-spacing: -0.025em;
+        }
+
+        .subtitle {
+            color: var(--text-secondary);
+            font-size: 1.1rem;
+            font-weight: 400;
+        }
+
+        main {
+            display: grid;
+            grid-template-columns: 1.2fr 1fr;
+            gap: 2rem;
+            width: 100%;
+            max-width: 1200px;
+            padding: 0 1.5rem 3rem 1.5rem;
+            align-items: start;
+        }
+
+        @media (max-width: 900px) {
+            main {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 1.25rem;
+            padding: 2rem;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        .canvas-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+        }
+
+        canvas {
+            background: #020617;
+            border-radius: 0.75rem;
+            border: 1px solid var(--card-border);
+            max-width: 100%;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.6);
+        }
+
+        .legend-bar {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            margin-top: 1.5rem;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            margin-right: 0.5rem;
+        }
+
+        .color-payload { background-color: var(--accent-red); }
+        .color-constraint { background-color: var(--accent-blue); border: 1.5px dashed rgba(255,255,255,0.4); }
+        .color-fairing { background-color: var(--accent-green); box-shadow: 0 0 8px var(--accent-green); }
+        .color-range { background-color: var(--accent-yellow); }
+
+        .control-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .section-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 0.75rem;
+            margin-bottom: 0.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .formula-card {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px dashed rgba(59, 130, 246, 0.3);
+            border-radius: 0.75rem;
+            padding: 1.25rem;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+
+        .formula-main {
+            font-size: 1.15rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            text-align: center;
+            margin-bottom: 0.75rem;
+            background: linear-gradient(90deg, var(--text-primary) 0%, var(--accent-yellow) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .formula-var {
+            color: var(--accent-yellow);
+        }
+        .formula-green { color: var(--accent-green); }
+        .formula-red { color: var(--accent-red); }
+        .formula-blue { color: var(--accent-blue); }
+
+        .slider-group {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .slider-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(30, 41, 59, 0.3);
+            padding: 0.75rem 1rem;
+            border-radius: 0.75rem;
+            border: 1px solid rgba(255, 255, 255, 0.03);
+            transition: all 0.2s ease;
+        }
+
+        .slider-row:hover {
+            border-color: rgba(16, 185, 129, 0.2);
+            background: rgba(30, 41, 59, 0.5);
+        }
+
+        .slider-label {
+            width: 90px;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .slider-input-container {
+            flex-grow: 1;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: #334155;
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--accent-green);
+            cursor: pointer;
+            box-shadow: 0 0 8px var(--accent-green);
+            transition: transform 0.1s ease;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        .slider-val {
+            width: 45px;
+            text-align: right;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.9rem;
+            font-weight: 500;
+            color: var(--accent-green);
+        }
+
+        .btn-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.75rem;
+        }
+
+        button {
+            padding: 0.75rem 1rem;
+            border-radius: 0.75rem;
+            border: 1px solid var(--card-border);
+            background: rgba(30, 41, 59, 0.6);
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+        }
+
+        button:hover {
+            background: #1e293b;
+            border-color: rgba(255,255,255,0.2);
+        }
+
+        button.primary {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            border: none;
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);
+        }
+
+        button.primary:hover {
+            opacity: 0.9;
+            transform: translateY(-1px);
+        }
+
+        button.active {
+            border-color: var(--accent-green);
+            box-shadow: 0 0 10px rgba(16, 185, 129, 0.15);
+        }
+
+        .math-detail-panel {
+            background: rgba(15, 23, 42, 0.4);
+            border: 1px solid var(--card-border);
+            border-radius: 0.75rem;
+            padding: 1rem;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+
+        .math-detail-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.25rem 0;
+            border-bottom: 1px solid rgba(255,255,255,0.03);
+        }
+
+        .math-detail-row:last-child {
+            border-bottom: none;
+            color: var(--text-primary);
+            font-weight: 600;
+            padding-top: 0.5rem;
+        }
+
+        /* Highlight animation for active calculation */
+        .highlight {
+            animation: highlight-glow 0.8s ease;
+        }
+        @keyframes highlight-glow {
+            0% { background-color: rgba(245, 158, 11, 0.1); }
+            100% { background-color: transparent; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>GNN Shape Generator: Correction Factor Logic</h1>
+        <p class="subtitle">Ensuring 100% boundary compliance by mapping GNN outputs [0, 1] to radial bounds [r_min, r_max]</p>
+    </header>
+
+    <main>
+        <!-- Geometry Canvas Card -->
+        <div class="card canvas-container">
+            <h2 class="section-title" style="width: 100%; text-align: left;">2D Geometry Canvas</h2>
+            <canvas id="geometryCanvas" width="500" height="500"></canvas>
+            
+            <div class="legend-bar">
+                <div class="legend-item">
+                    <div class="legend-color color-payload"></div>
+                    Payload (Solid Min)
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color color-constraint"></div>
+                    Constraint Box (Max)
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color color-range"></div>
+                    Active Range [r_min, r_max]
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color color-fairing"></div>
+                    Generated Fairing
+                </div>
+            </div>
+        </div>
+
+        <!-- Controls & Explanation Card -->
+        <div class="card control-panel">
+            <h2 class="section-title">
+                Interactive Controls
+                <span id="activeAngleText" style="font-size: 0.85rem; color: var(--accent-yellow); font-family: monospace;">Angle: 0°</span>
+            </h2>
+
+            <!-- Formula Block -->
+            <div class="formula-card">
+                <div class="formula-main">r<sub>i</sub> = r<sub>min,i</sub> + f<sub>i</sub> &times; (r<sub>max,i</sub> - r<sub>min,i</sub>)</div>
+                <div style="font-size: 0.8rem; color: var(--text-secondary);">
+                    • <span class="formula-green">f<sub>i</sub> ∈ [0, 1]</span>: Factor output by GNN + Sigmoid tail<br>
+                    • <span class="formula-red">r<sub>min,i</sub></span>: Radius from centroid to Payload box edge<br>
+                    • <span class="formula-blue">r<sub>max,i</sub></span>: Radius from centroid to Constraint box edge
+                </div>
+            </div>
+
+            <!-- Preset Buttons -->
+            <div class="btn-grid">
+                <button onclick="setPreset('payload')">Minimum (f = 0)</button>
+                <button onclick="setPreset('constraint')">Maximum (f = 1)</button>
+                <button onclick="setPreset('aerodynamic')" class="active" id="btnAero">Aerodynamic Shape</button>
+                <button onclick="toggleAnimation()" class="primary" id="btnAnim">▶ Play Morphing</button>
+            </div>
+
+            <!-- Factor Sliders -->
+            <div class="slider-group">
+                <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-secondary); margin-bottom: -0.5rem; font-weight: 500;">
+                    <span>Control Node</span>
+                    <span>Correction Factor (f<sub>i</sub>)</span>
+                </div>
+                
+                <div class="slider-row" onmouseover="selectRay(0)">
+                    <div class="slider-label">Node 1 (0°)</div>
+                    <div class="slider-input-container">
+                        <input type="range" id="f0" min="0" max="1" step="0.01" value="0.75" oninput="updateSliders()">
+                        <span class="slider-val" id="val0">0.75</span>
+                    </div>
+                </div>
+                <div class="slider-row" onmouseover="selectRay(1)">
+                    <div class="slider-label">Node 2 (60°)</div>
+                    <div class="slider-input-container">
+                        <input type="range" id="f1" min="0" max="1" step="0.01" value="0.45" oninput="updateSliders()">
+                        <span class="slider-val" id="val1">0.45</span>
+                    </div>
+                </div>
+                <div class="slider-row" onmouseover="selectRay(2)">
+                    <div class="slider-label">Node 3 (120°)</div>
+                    <div class="slider-input-container">
+                        <input type="range" id="f2" min="0" max="1" step="0.01" value="0.20" oninput="updateSliders()">
+                        <span class="slider-val" id="val2">0.20</span>
+                    </div>
+                </div>
+                <div class="slider-row" onmouseover="selectRay(3)">
+                    <div class="slider-label">Node 4 (180°)</div>
+                    <div class="slider-input-container">
+                        <input type="range" id="f3" min="0" max="1" step="0.01" value="0.15" oninput="updateSliders()">
+                        <span class="slider-val" id="val3">0.15</span>
+                    </div>
+                </div>
+                <div class="slider-row" onmouseover="selectRay(4)">
+                    <div class="slider-label">Node 5 (240°)</div>
+                    <div class="slider-input-container">
+                        <input type="range" id="f4" min="0" max="1" step="0.01" value="0.20" oninput="updateSliders()">
+                        <span class="slider-val" id="val4">0.20</span>
+                    </div>
+                </div>
+                <div class="slider-row" onmouseover="selectRay(5)">
+                    <div class="slider-label">Node 6 (300°)</div>
+                    <div class="slider-input-container">
+                        <input type="range" id="f5" min="0" max="1" step="0.01" value="0.45" oninput="updateSliders()">
+                        <span class="slider-val" id="val5">0.45</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mathematical Calculation Detail Card -->
+            <div class="math-detail-panel" id="mathPanel">
+                <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 0.5rem;">Calculations for Hovered Node</div>
+                <div class="math-detail-row">
+                    <span>Angle (θ<sub>i</sub>)</span>
+                    <span id="mathAngle">60°</span>
+                </div>
+                <div class="math-detail-row">
+                    <span>Payload Limit (r<sub>min,i</sub>)</span>
+                    <span id="mathRmin" class="formula-red">124.9 px</span>
+                </div>
+                <div class="math-detail-row">
+                    <span>Constraint Limit (r<sub>max,i</sub>)</span>
+                    <span id="mathRmax" class="formula-blue">242.0 px</span>
+                </div>
+                <div class="math-detail-row">
+                    <span>Range (r<sub>max</sub> - r<sub>min</sub>)</span>
+                    <span id="mathRange" class="formula-var">117.1 px</span>
+                </div>
+                <div class="math-detail-row">
+                    <span>GNN Factor (f<sub>i</sub>)</span>
+                    <span id="mathFactor" class="formula-green">0.45</span>
+                </div>
+                <div class="math-detail-row">
+                    <span>Resulting Radius (r<sub>i</sub>)</span>
+                    <span id="mathResult" style="color: var(--accent-green);">177.6 px</span>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const canvas = document.getElementById('geometryCanvas');
+        const ctx = canvas.getContext('2d');
+        const width = canvas.width;
+        const height = canvas.height;
+        const centerX = width / 2;
+        const centerY = height / 2;
+
+        // Scale factors: 1 unit in coordinate space = 160 pixels
+        const scale = 150;
+
+        // Geometric boundary boxes
+        const payload = { xMin: -0.5, xMax: 0.5, yMin: -0.4, yMax: 0.4 };
+        const constraint = { xMin: -1.2, xMax: 1.2, yMin: -0.9, yMax: 0.9 };
+
+        const numNodes = 6;
+        const angles = [];
+        for (let i = 0; i < numNodes; i++) {
+            angles.push((i * 2 * Math.PI) / numNodes);
+        }
+
+        // Ray-box intersection formula
+        function getRayBoxIntersection(angle, xMin, xMax, yMin, yMax) {
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            const tCandidates = [];
+
+            if (Math.abs(cos) > 1e-9) {
+                const t1 = xMax / cos;
+                const t2 = xMin / cos;
+                if (t1 > 0) tCandidates.push(t1);
+                if (t2 > 0) tCandidates.push(t2);
+            }
+            if (Math.abs(sin) > 1e-9) {
+                const t3 = yMax / sin;
+                const t4 = yMin / sin;
+                if (t3 > 0) tCandidates.push(t3);
+                if (t4 > 0) tCandidates.push(t4);
+            }
+            return Math.min(...tCandidates);
+        }
+
+        // Precompute boundaries
+        const rMinVals = angles.map(a => getRayBoxIntersection(a, payload.xMin, payload.xMax, payload.yMin, payload.yMax));
+        const rMaxVals = angles.map(a => getRayBoxIntersection(a, constraint.xMin, constraint.xMax, constraint.yMin, constraint.yMax));
+
+        // State variables
+        let factors = [0.75, 0.45, 0.20, 0.15, 0.20, 0.45];
+        let selectedRayIndex = 1;
+        let isAnimating = false;
+        let animationFrameId = null;
+        let animTime = 0;
+
+        function updateSliders() {
+            for (let i = 0; i < numNodes; i++) {
+                const val = parseFloat(document.getElementById(`f${i}`).value);
+                factors[i] = val;
+                document.getElementById(`val${i}`).innerText = val.toFixed(2);
+            }
+            draw();
+            updateMathCard();
+        }
+
+        function setSlidersUI() {
+            for (let i = 0; i < numNodes; i++) {
+                document.getElementById(`f${i}`).value = factors[i];
+                document.getElementById(`val${i}`).innerText = factors[i].toFixed(2);
+            }
+            draw();
+            updateMathCard();
+        }
+
+        function selectRay(index) {
+            selectedRayIndex = index;
+            document.getElementById('activeAngleText').innerText = `Angle: ${Math.round(angles[index] * 180 / Math.PI)}°`;
+            
+            // Remove active classes
+            document.querySelectorAll('.slider-row').forEach((row, i) => {
+                if (i === index) {
+                    row.style.borderColor = 'rgba(245, 158, 11, 0.5)';
+                    row.style.background = 'rgba(245, 158, 11, 0.05)';
+                } else {
+                    row.style.borderColor = '';
+                    row.style.background = '';
+                }
+            });
+
+            const panel = document.getElementById('mathPanel');
+            panel.classList.remove('highlight');
+            void panel.offsetWidth; // Trigger reflow to restart animation
+            panel.classList.add('highlight');
+
+            updateMathCard();
+            draw();
+        }
+
+        function updateMathCard() {
+            const idx = selectedRayIndex;
+            const rMinPix = rMinVals[idx] * scale;
+            const rMaxPix = rMaxVals[idx] * scale;
+            const rangePix = rMaxPix - rMinPix;
+            const fact = factors[idx];
+            const resultPix = rMinPix + fact * rangePix;
+
+            document.getElementById('mathAngle').innerText = `${Math.round(angles[idx] * 180 / Math.PI)}°`;
+            document.getElementById('mathRmin').innerText = `${rMinPix.toFixed(1)} px (${rMinVals[idx].toFixed(2)} units)`;
+            document.getElementById('mathRmax').innerText = `${rMaxPix.toFixed(1)} px (${rMaxVals[idx].toFixed(2)} units)`;
+            document.getElementById('mathRange').innerText = `${rangePix.toFixed(1)} px (${(rMaxVals[idx] - rMinVals[idx]).toFixed(2)} units)`;
+            document.getElementById('mathFactor').innerText = fact.toFixed(2);
+            document.getElementById('mathResult').innerText = `${resultPix.toFixed(1)} px (${(rMinVals[idx] + fact * (rMaxVals[idx] - rMinVals[idx])).toFixed(2)} units)`;
+        }
+
+        function setPreset(type) {
+            document.querySelectorAll('.btn-grid button').forEach(b => b.classList.remove('active'));
+            
+            if (isAnimating) {
+                toggleAnimation();
+            }
+
+            if (type === 'payload') {
+                factors = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+            } else if (type === 'constraint') {
+                factors = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
+            } else if (type === 'aerodynamic') {
+                factors = [0.75, 0.45, 0.20, 0.15, 0.20, 0.45];
+                document.getElementById('btnAero').classList.add('active');
+            }
+            setSlidersUI();
+        }
+
+        function toggleAnimation() {
+            const btn = document.getElementById('btnAnim');
+            if (isAnimating) {
+                isAnimating = false;
+                btn.innerText = '▶ Play Morphing';
+                btn.classList.remove('primary');
+                cancelAnimationFrame(animationFrameId);
+            } else {
+                isAnimating = true;
+                btn.innerText = '⏸ Pause Morphing';
+                btn.classList.add('primary');
+                document.querySelectorAll('.btn-grid button').forEach(b => b.classList.remove('active'));
+                animate();
+            }
+        }
+
+        function animate() {
+            animTime += 0.03;
+            
+            // Generate oscillating wave patterns to show the bounds limits safety
+            for (let i = 0; i < numNodes; i++) {
+                const target = [0.75, 0.45, 0.20, 0.15, 0.20, 0.45][i];
+                const wave = 0.25 * Math.sin(animTime + i * (2 * Math.PI / numNodes));
+                factors[i] = Math.max(0, Math.min(1.0, target + wave));
+            }
+            
+            setSlidersUI();
+            
+            if (isAnimating) {
+                animationFrameId = requestAnimationFrame(animate);
+            }
+        }
+
+        function draw() {
+            // Clear
+            ctx.clearRect(0, 0, width, height);
+
+            // Draw grid background
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = 50; x < width; x += 50) {
+                ctx.moveTo(x, 0); ctx.lineTo(x, height);
+            }
+            for (let y = 50; y < height; y += 50) {
+                ctx.moveTo(0, y); ctx.lineTo(width, y);
+            }
+            ctx.stroke();
+
+            // Coordinate origin
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.scale(1, -1); // Invert y-axis to match math coordinates (up is positive)
+
+            // 1. Draw Constraint box (dashed blue)
+            ctx.strokeStyle = '#3b82f6';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.fillStyle = 'rgba(59, 130, 246, 0.05)';
+            ctx.beginPath();
+            ctx.rect(constraint.xMin * scale, constraint.yMin * scale, 
+                     (constraint.xMax - constraint.xMin) * scale, 
+                     (constraint.yMax - constraint.yMin) * scale);
+            ctx.fill();
+            ctx.stroke();
+
+            // 2. Draw Payload box (solid red)
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.15)';
+            ctx.beginPath();
+            ctx.rect(payload.xMin * scale, payload.yMin * scale, 
+                     (payload.xMax - payload.xMin) * scale, 
+                     (payload.yMax - payload.yMin) * scale);
+            ctx.fill();
+            ctx.stroke();
+
+            // 3. Draw radial ray lines
+            angles.forEach((angle, i) => {
+                const rMax = rMaxVals[i];
+                ctx.strokeStyle = i === selectedRayIndex ? 'rgba(245, 158, 11, 0.5)' : '#475569';
+                ctx.lineWidth = i === selectedRayIndex ? 2 : 1;
+                ctx.setLineDash(i === selectedRayIndex ? [] : [2, 4]);
+                
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(rMax * scale * Math.cos(angle), rMax * scale * Math.sin(angle));
+                ctx.stroke();
+
+                // Draw min intersection dot (red)
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(rMinVals[i] * scale * Math.cos(angle), rMinVals[i] * scale * Math.sin(angle), 4, 0, 2*Math.PI);
+                ctx.fill();
+
+                // Draw max intersection dot (blue)
+                ctx.fillStyle = '#3b82f6';
+                ctx.beginPath();
+                ctx.arc(rMaxVals[i] * scale * Math.cos(angle), rMaxVals[i] * scale * Math.sin(angle), 4, 0, 2*Math.PI);
+                ctx.fill();
+            });
+
+            // 4. Highlight the Active Range segment on selected ray
+            const selAngle = angles[selectedRayIndex];
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(rMinVals[selectedRayIndex] * scale * Math.cos(selAngle), rMinVals[selectedRayIndex] * scale * Math.sin(selAngle));
+            ctx.lineTo(rMaxVals[selectedRayIndex] * scale * Math.cos(selAngle), rMaxVals[selectedRayIndex] * scale * Math.sin(selAngle));
+            ctx.stroke();
+
+            // 5. Calculate and Draw Fairing Shape (connecting r_i points)
+            const rVals = [];
+            const points = [];
+            for (let i = 0; i < numNodes; i++) {
+                const r = rMinVals[i] + factors[i] * (rMaxVals[i] - rMinVals[i]);
+                rVals.push(r);
+                points.push({
+                    x: r * scale * Math.cos(angles[i]),
+                    y: r * scale * Math.sin(angles[i])
+                });
+            }
+
+            // Draw fairing fill
+            ctx.fillStyle = 'rgba(16, 185, 129, 0.15)';
+            ctx.strokeStyle = '#10b981';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(points[0].x, points[0].y);
+            for (let i = 1; i < numNodes; i++) {
+                ctx.lineTo(points[i].x, points[i].y);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Add glowing outline filter
+            ctx.shadowBlur = 12;
+            ctx.shadowColor = '#10b981';
+            ctx.strokeStyle = 'rgba(16, 185, 129, 0.4)';
+            ctx.lineWidth = 6;
+            ctx.stroke();
+            ctx.shadowBlur = 0; // reset
+
+            // 6. Draw predicted nodes (circles on fairing boundary)
+            points.forEach((p, i) => {
+                ctx.fillStyle = '#020617';
+                ctx.strokeStyle = i === selectedRayIndex ? '#f59e0b' : '#10b981';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, i === selectedRayIndex ? 7 : 5, 0, 2*Math.PI);
+                ctx.fill();
+                ctx.stroke();
+            });
+
+            // 7. Draw origin centroid dot
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.arc(0, 0, 5, 0, 2*Math.PI);
+            ctx.fill();
+
+            ctx.restore();
+
+            // Render labels outside coordinate transformation to keep text upright
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '11px Outfit';
+            ctx.textAlign = 'center';
+            angles.forEach((angle, i) => {
+                const rMax = rMaxVals[i];
+                const labelDist = rMax * scale + 22;
+                const lx = centerX + labelDist * Math.cos(angle);
+                const ly = centerY - labelDist * Math.sin(angle) + 4;
+                const deg = Math.round(angle * 180 / Math.PI);
+                
+                ctx.fillStyle = i === selectedRayIndex ? '#f59e0b' : '#94a3b8';
+                ctx.font = i === selectedRayIndex ? 'bold 12px Outfit' : '11px Outfit';
+                ctx.fillText(`${deg}°`, lx, ly);
+            });
+
+            // Centroid Label
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = '500 11px Outfit';
+            ctx.fillText('Centroid (0,0)', centerX, centerY + 18);
+        }
+
+        // Initialize
+        selectRay(1);
+        draw();
+    </script>
+</body>
+</html>

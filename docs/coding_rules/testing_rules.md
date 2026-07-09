@@ -35,9 +35,9 @@ To optimize computational resources, tests are classified into three levels:
 
 ## 3. Test Directory Structure & Reference Benchmarks
 
-To maintain a clean and standardized test suite, every major module or core engine must have a corresponding test subdirectory under [tests/](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/tests). 
+To maintain a clean and standardized test suite, every major module or core engine must have a corresponding test subdirectory under [tests/](../../tests). 
 
-For example, the `PhysicsCoefficientEngine` maps directly to [tests/physics_coefficient_engine](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/tests/physics_coefficient_engine).
+For example, the `PhysicsCoefficientEngine` maps directly to [tests/physics_coefficient_engine](../../tests/physics_coefficient_engine).
 
 ### Subdirectory Layout
 Inside each module's test folder, organize files as follows:
@@ -82,7 +82,7 @@ def test_solver_interaction_doesnt_run_binary(mock_subprocess):
 
 ## 5. Test Guidelines
 
-* **Determinism**: Tests must be deterministic. Avoid random values in tests unless the seed is explicitly set (see [Scientific Computing Guidelines](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/docs/coding_rules/scientific_computing.md)).
+* **Determinism**: Tests must be deterministic. Avoid random values in tests unless the seed is explicitly set.
 * **Clean State**: Each test must clean up its files or output directories after execution. Use `pytest` fixtures like `tmp_path` to handle temporary folders.
 * **Coverage**: Aim for high test coverage on helper functions and critical core mathematical modules.
 

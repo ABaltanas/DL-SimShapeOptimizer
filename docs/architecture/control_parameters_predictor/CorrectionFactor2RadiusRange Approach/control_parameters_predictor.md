@@ -203,3 +203,25 @@ graph TD
 
     X --> GNN --> Pool --> MLP --> Sigmoid --> Out
 ```
+
+---
+
+## 11. Visual Explanation & Interactive Tool
+
+To aid in presentations, documentation reviews, and debugging, we have generated visual assets:
+
+* **Dark-Themed Schematic:** [correction_concept_dark.png](visual/correction_concept_dark.png) (Ideal for dark presentation slides)
+* **Light-Themed Schematic:** [correction_concept_light.png](visual/correction_concept_light.png) (Ideal for documents or light slides)
+* **Morphing Animation:** [correction_concept.gif](visual/correction_concept.gif) (Visualizes compliance bounds during search oscillations)
+* **Interactive HTML Dashboard:** [interactive_explanation.html](visual/interactive_explanation.html) (Allows manual adjustment of GNN output factors and shows real-time mathematical calculations)
+
+### Core Geometric Mapping Logic
+1. **Centroid $(0,0)$** acts as the center of radial projection.
+2. For each node angle $\theta_i$, a ray is cast.
+3. The ray's intersection with the inner solid **Payload Box** defines the lower boundary limit $r_{min, i}$. This guarantees the generated fairing never slices into the payload.
+4. The ray's intersection with the outer **Constraint Box** defines the upper boundary limit $r_{max, i}$. This guarantees the fairing never violates aerodynamic blockage parameters.
+5. The GNN+MLP outputs a correction factor $f_i \in [0, 1]$ (enforced via Sigmoid).
+6. The actual radius $r_i$ is mapped linearly along the ray within the safe zone $[r_{min, i}, r_{max, i}]$ via:
+   $$r_i = r_{min, i} + f_i \times (r_{max, i} - r_{min, i})$$
+7. This mathematically guarantees that no matter what values the GNN predicts, the shape is **always** valid and collision-free, resolving the flat-landscape optimization problem associated with hard-clipping.
+

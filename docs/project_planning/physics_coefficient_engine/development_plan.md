@@ -1,8 +1,8 @@
 # Development Plan: Physics Coefficient Engine
 
-This document outlines the development plan for the [PhysicsCoefficientEngine](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/src/aerodynamic_optimizer/physics_coefficient_engine/PhysicsCoefficientEngine.py) class, which processes computational fluid dynamics (CFD) results to compute the aerodynamic drag coefficient ($C_d$) used as a fitness score.
+This document outlines the development plan for the [PhysicsCoefficientEngine](../../../src/aerodynamic_optimizer/physics_coefficient_engine/PhysicsCoefficientEngine.py) class, which processes computational fluid dynamics (CFD) results to compute the aerodynamic drag coefficient ($C_d$) used as a fitness score.
 
-The plan is designed in accordance with the technical specification in [physics-coeff-engine.md](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/docs/architecture/physics_coefficient_engine/physics-coeff-engine.md) and the high-level roadmap in [Project_Planning_Report.md](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/docs/project_planning/Project_Planning_Report.md).
+The plan is designed in accordance with the technical specification in [physics-coeff-engine.md](../../architecture/physics_coefficient_engine/physics-coeff-engine.md) and the high-level roadmap in [Project_Planning_Report.md](../Project_Planning_Report.md).
 
 ---
 
@@ -405,7 +405,7 @@ This approach avoids loading vertex velocity arrays, point data velocities, or t
 ## 6. Implementation and Verification Checklist
 
 - [ ] **Step 1: Test Parser Validation**
-  * Read a sample VTK file (e.g. `ChannelWithObstacle_0.0.vtk` under [ChannelWithObstacle_Output](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/data/Fluidchen/Example/output/ChannelWithObstacle_Output/)) using `_parse_vtk`.
+  * Read a sample VTK file (e.g. `ChannelWithObstacle_0.0.vtk` under [ChannelWithObstacle_Output](../../../data/Fluidchen/Example/output/ChannelWithObstacle_Output/)) using `_parse_vtk`.
   * Validate that the dimensions are correctly detected ($101 \times 21 \times 1$) and cell data contains exactly $2000$ values.
 - [ ] **Step 2: Boundary Extraction Verification**
   * Check that `geometry` coordinates with value `1` align with the known obstacle shape.
