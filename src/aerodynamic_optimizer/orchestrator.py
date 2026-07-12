@@ -77,21 +77,22 @@ class OptimizationOrchestrator:
         self.workspace_base = Path(self.simulation_engine.base_path).resolve()
         self.max_workers = self.simulation_engine.max_workers
         
-        # Dynamically locate/extract template_dat and domain_bounds
+        # Dynamically locate/extract template and domain_bounds
         simulation_dir = self.study_dir / "simulation"
-        dat_files = list(simulation_dir.glob("*.dat"))
-        if not dat_files:
-            dat_files = list(self.study_dir.glob("*.dat"))
-        if not dat_files:
-            dat_files = list(self.workspace_base.glob("*.dat"))
+        template_files = list(simulation_dir.glob("*.cfg")) + list(simulation_dir.glob("*.dat"))
+        if not template_files:
+            template_files = list(self.study_dir.glob("*.cfg")) + list(self.study_dir.glob("*.dat"))
+        if not template_files:
+            template_files = list(self.workspace_base.glob("*.cfg")) + list(self.workspace_base.glob("*.dat"))
             
-        if dat_files:
-            self.base_dat_template = dat_files[0]
+        if template_files:
+            self.base_dat_template = template_files[0]
             self.domain_bounds = self.simulation_engine.solver.parse_domain_bounds(self.base_dat_template)
         else:
             # Absolute fallback to standard defaults to avoid crash
             self.base_dat_template = Path("data/DeepLearning/weight_study_1/simulation/ChannelWithObstacle.dat")
             self.domain_bounds = {"xlength": 10.0, "ylength": 2.0, "imax": 100, "jmax": 20}
+
             
         # Update progress printer's orchestrator reference if applicable
         if hasattr(self.simulation_engine.progress_printer, "orchestrator"):

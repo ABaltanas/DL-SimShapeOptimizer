@@ -11,9 +11,9 @@ sys.path.insert(0, os.getcwd())
 
 from src.aerodynamic_optimizer.control_parameters_predictor.ControlParametersPredictor import ControlParametersPredictor
 from src.aerodynamic_optimizer.simulation_engine.SimulationEngine import (
-    FluidchenSolver,
     LocalWorkspaceManager,
     SimulationEngine,
+    get_solver_for_study,
 )
 from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, RichTUIPrinter
 from src.aerodynamic_optimizer.physics_coefficient_engine.PhysicsCoefficientEngine import (
@@ -119,11 +119,11 @@ def main():
     )
     
     # 3. Initialize the Runner (Simulation Engine)
-    solver = FluidchenSolver(
-        build_path=Path("src/fluidchen_cpp/build"), 
-        source_path=Path("src/fluidchen_cpp")
+    solver = get_solver_for_study(study_dir)
+    workspace_mgr = LocalWorkspaceManager(
+        sync_filename="sync_status.json",
+        input_patterns=solver.get_input_patterns()
     )
-    workspace_mgr = LocalWorkspaceManager(sync_filename="sync_status.json")
     progress_printer = RichTUIPrinter(None)
     
     simulation_engine = SimulationEngine(

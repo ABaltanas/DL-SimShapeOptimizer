@@ -6,6 +6,8 @@ from .SimulationEngine import (
     LocalWorkspaceManager,
     MinimalistConsolePrinter,
     SimulationEngine,
+    SU2Solver,
+    get_solver_for_study,
 )
 
 __all__ = [
@@ -16,4 +18,8 @@ __all__ = [
     "LocalWorkspaceManager",
     "MinimalistConsolePrinter",
     "SimulationEngine",
+    "SU2Solver",
+    "get_solver_for_study",
 ]
+
+

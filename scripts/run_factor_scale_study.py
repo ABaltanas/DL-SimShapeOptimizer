@@ -13,9 +13,9 @@ sys.path.insert(0, os.getcwd())
 from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, RichTUIPrinter
 from src.aerodynamic_optimizer.control_parameters_predictor.CorrectionFactorToRadiusRangePredictor import CorrectionFactorToRadiusRangePredictor
 from src.aerodynamic_optimizer.simulation_engine.SimulationEngine import (
-    FluidchenSolver,
     LocalWorkspaceManager,
     SimulationEngine,
+    get_solver_for_study,
 )
 from src.aerodynamic_optimizer.physics_coefficient_engine.PhysicsCoefficientEngine import (
     PhysicsCoefficientEngine,
@@ -158,8 +158,11 @@ def main():
     num_nodes = config["architecture"]["mlp"]["output_features"]
     
     simulation_dir = study_path / "simulation"
-    template_dat = list(simulation_dir.glob("*.dat"))[0]
-    domain_bounds = parse_domain_bounds(template_dat)
+    template_files = list(simulation_dir.glob("*.cfg")) + list(simulation_dir.glob("*.dat"))
+    template_dat = template_files[0]
+    
+    solver = get_solver_for_study(study_path)
+    domain_bounds = solver.parse_domain_bounds(template_dat)
     
     geometries_json_path = study_path / "geometry" / "geometries.json"
     with open(geometries_json_path, "r", encoding="utf-8") as f:
@@ -194,11 +197,10 @@ def main():
     )
     
     # Initialize Runner (Simulation Engine)
-    solver = FluidchenSolver(
-        build_path=Path("src/fluidchen_cpp/build"), 
-        source_path=Path("src/fluidchen_cpp")
+    workspace_mgr = LocalWorkspaceManager(
+        sync_filename="sync_status.json",
+        input_patterns=solver.get_input_patterns()
     )
-    workspace_mgr = LocalWorkspaceManager(sync_filename="sync_status.json")
     progress_printer = RichTUIPrinter(None)
     
     simulation_engine = SimulationEngine(

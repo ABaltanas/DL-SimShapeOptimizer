@@ -15,9 +15,9 @@ from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, Ric
 from src.aerodynamic_optimizer.control_parameters_predictor.ControlParametersPredictor import ControlParametersPredictor
 from src.aerodynamic_optimizer.control_parameters_predictor.CorrectionFactorToRadiusRangePredictor import CorrectionFactorToRadiusRangePredictor
 from src.aerodynamic_optimizer.simulation_engine.SimulationEngine import (
-    FluidchenSolver,
     LocalWorkspaceManager,
     SimulationEngine,
+    get_solver_for_study,
 )
 from src.aerodynamic_optimizer.physics_coefficient_engine.PhysicsCoefficientEngine import (
     PhysicsCoefficientEngine,
@@ -199,22 +199,24 @@ def main():
         print("Error: Could not extract output_features from config.yaml architecture mlp section.")
         sys.exit(1)
 
-    # Find template .dat file in simulation/
+    # Find template file in simulation/
     simulation_dir = study_path / "simulation"
-    dat_files = list(simulation_dir.glob("*.dat"))
-    if not dat_files:
-        print(f"Error: No .dat template file found in {simulation_dir}")
+    template_files = list(simulation_dir.glob("*.cfg")) + list(simulation_dir.glob("*.dat"))
+    if not template_files:
+        print(f"Error: No template file (.cfg or .dat) found in {simulation_dir}")
         sys.exit(1)
-    template_dat = dat_files[0]
-    print(f"Using simulation dat template: {template_dat}")
+    template_dat = template_files[0]
+    print(f"Using simulation template: {template_dat}")
 
-    # Parse domain bounds from .dat file
+    # Instantiate solver and parse domain bounds dynamically
+    solver = get_solver_for_study(study_path)
     try:
-        domain_bounds = parse_domain_bounds(template_dat)
+        domain_bounds = solver.parse_domain_bounds(template_dat)
     except Exception as e:
         print(f"Error parsing domain bounds from template: {e}")
         sys.exit(1)
     print(f"Parsed domain bounds: {domain_bounds}")
+
 
     # Load geometries.json dataset
     geometries_json_path = study_path / "geometry" / "geometries.json"
@@ -272,11 +274,11 @@ def main():
     )
     
     # 3. Initialize the Runner (Simulation Engine)
-    solver = FluidchenSolver(
-        build_path=Path("src/fluidchen_cpp/build"), 
-        source_path=Path("src/fluidchen_cpp")
+    solver = get_solver_for_study(study_path)
+    workspace_mgr = LocalWorkspaceManager(
+        sync_filename="sync_status.json",
+        input_patterns=solver.get_input_patterns()
     )
-    workspace_mgr = LocalWorkspaceManager(sync_filename="sync_status.json")
     progress_printer = RichTUIPrinter(None)
     
     simulation_engine = SimulationEngine(

@@ -8,6 +8,8 @@ from .interfaces import BaseProgressPrinter, BaseSimulationSolver, BaseWorkspace
 from .printers import MinimalistConsolePrinter
 from .workspace import LocalWorkspaceManager
 from .solvers.fluidchen_solver import FluidchenSolver
+from .solvers.su2_solver import SU2Solver
+
 
 
 class SimulationEngine:
@@ -177,3 +179,25 @@ class SimulationEngine:
 
         self.progress_printer.finalize_display()
         return results_map
+
+
+def get_solver_for_study(study_dir: Path) -> BaseSimulationSolver:
+    """Detect and instantiate the appropriate CFD solver for a weight study.
+
+    Looks for *.cfg files inside the study's simulation directory to choose
+    SU2Solver, falling back to FluidchenSolver otherwise.
+    """
+    study_path = Path(study_dir)
+    simulation_dir = study_path / "simulation"
+    cfg_files = list(simulation_dir.glob("*.cfg"))
+    if not cfg_files:
+        cfg_files = list(study_path.glob("*.cfg"))
+
+    if cfg_files:
+        return SU2Solver()
+    else:
+        return FluidchenSolver(
+            build_path=Path("src/fluidchen_cpp/build"),
+            source_path=Path("src/fluidchen_cpp")
+        )
+

@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+import numpy as np
+
 
 from src.aerodynamic_optimizer.simulation_engine import (
     BaseProgressPrinter,
@@ -18,6 +20,7 @@ from src.aerodynamic_optimizer.simulation_engine import (
     FluidchenSolver,
     LocalWorkspaceManager,
     SimulationEngine,
+    SU2Solver,
 )
 
 
@@ -346,6 +349,72 @@ class TestSimulationEngine(unittest.TestCase):
             out_dir = ws / "case_Output"
             self.assertTrue(out_dir.exists())
             self.assertEqual(len(list(out_dir.glob("*.vtk"))), 3)
+
+    def test_su2_solver_logic(self):
+        """Verify SU2Solver mesh generation, configuration file parsing, and progress tracking."""
+        solver = SU2Solver(bin_dir=self.tmp_path / "su2_bin")
+        
+        # Test parse_domain_bounds with a mock cfg file
+        cfg_template = self.tmp_path / "template.cfg"
+        cfg_template.write_text(
+            "% Comments are ignored\n"
+            "GRID_LENGTH= 12.0\n"
+            "GRID_HEIGHT= 4.5\n"
+            "IMAX= 150\n"
+            "JMAX= 30\n",
+            encoding="utf-8"
+        )
+        
+        bounds = solver.parse_domain_bounds(cfg_template)
+        self.assertEqual(bounds["xlength"], 12.0)
+        self.assertEqual(bounds["ylength"], 4.5)
+        self.assertEqual(bounds["imax"], 150)
+        self.assertEqual(bounds["jmax"], 30)
+
+        # Test prepare_case and _generate_su2_mesh
+        run_dir = self.tmp_path / "run_su2"
+        # 3x2 geometry mask
+        geom_mask = np.array([
+            [0, 1, 0],
+            [0, 0, 0]
+        ], dtype=np.uint8)
+        
+        case_file = solver.prepare_case(run_dir, cfg_template, geom_mask, "ignored.pgm")
+        
+        # Verify files were created
+        self.assertTrue((run_dir / "mesh.su2").exists())
+        self.assertTrue(case_file.exists())
+        self.assertEqual(case_file.name, "case.cfg")
+        
+        # Read case.cfg and verify MESH_FILENAME option was written/updated
+        cfg_content = case_file.read_text(encoding="utf-8")
+        self.assertIn("MESH_FILENAME= mesh.su2", cfg_content)
+        
+        # Read mesh.su2 and verify dimension, elements, and point count
+        mesh_content = (run_dir / "mesh.su2").read_text(encoding="utf-8")
+        self.assertIn("NDIME= 2", mesh_content)
+        # There are 5 fluid cells (6 cells total minus 1 solid cell)
+        self.assertIn("NELEM= 5", mesh_content)
+        # Verify marker tags
+        self.assertIn("MARKER_TAG= inlet", mesh_content)
+        self.assertIn("MARKER_TAG= outlet", mesh_content)
+        self.assertIn("MARKER_TAG= top_wall", mesh_content)
+        self.assertIn("MARKER_TAG= bottom_wall", mesh_content)
+        self.assertIn("MARKER_TAG= obstacle", mesh_content)
+
+        # Test get_progress with mock history.csv
+        history_file = run_dir / "history.csv"
+        # 5 iterations done out of 10 max iter (default Iteration count)
+        history_file.write_text("Iteration,CD,CL\n1,0.5,0.1\n2,0.4,0.1\n3,0.35,0.1\n4,0.32,0.1\n5,0.31,0.1\n")
+        
+        # Write case_file with custom max iteration count
+        case_file.write_text("ITER= 10\n", encoding="utf-8")
+        
+        progress = solver.get_progress(run_dir, case_file)
+        self.assertAlmostEqual(progress, 0.5)
+
+        # Test get_output_dir
+        self.assertEqual(solver.get_output_dir(run_dir, case_file), run_dir)
 
 
 if __name__ == "__main__":

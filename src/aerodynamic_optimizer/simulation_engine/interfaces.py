@@ -113,7 +113,16 @@ class BaseSimulationSolver(ABC):
         Path
             Directory containing simulation output files.
         """
-        pass
+    def get_input_patterns(self) -> List[str]:
+        """Get input file patterns for workspace sync tracking.
+
+        Returns
+        -------
+        List[str]
+            List of glob patterns.
+        """
+        return ["*.dat", "*.pgm"]
+
 
 
 class BaseWorkspaceManager(ABC):

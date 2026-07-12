@@ -18,10 +18,10 @@ sys.path.insert(0, str(project_root))
 from src.aerodynamic_optimizer.control_parameters_predictor.CorrectionFactorToRadiusRangePredictor import CorrectionFactorToRadiusRangePredictor
 from src.aerodynamic_optimizer.geometry_engine.GeometryEngine import GeometryEngine
 from src.aerodynamic_optimizer.simulation_engine.SimulationEngine import (
-    FluidchenSolver,
     LocalWorkspaceManager,
     SimulationEngine,
     MinimalistConsolePrinter,
+    get_solver_for_study,
 )
 from src.aerodynamic_optimizer.physics_coefficient_engine.PhysicsCoefficientEngine import (
     PhysicsCoefficientEngine,
@@ -1052,11 +1052,11 @@ def run_single_inference(
         penalty_score=100.0,
         seed=42,
     )
-    solver = FluidchenSolver(
-        build_path=project_root / "src" / "fluidchen_cpp" / "build",
-        source_path=project_root / "src" / "fluidchen_cpp",
+    solver = get_solver_for_study(study_path)
+    workspace_mgr = LocalWorkspaceManager(
+        sync_filename="sync_status.json",
+        input_patterns=solver.get_input_patterns()
     )
-    workspace_mgr = LocalWorkspaceManager(sync_filename="sync_status.json")
     simulation_engine = SimulationEngine(
         solver=solver,
         workspace_manager=workspace_mgr,
