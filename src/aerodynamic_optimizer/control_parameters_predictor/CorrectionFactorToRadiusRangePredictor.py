@@ -44,6 +44,7 @@ class CorrectionFactorToRadiusRangePredictor(ControlParametersPredictor):
         r_min, r_max = self._calculate_radial_constraints_in_predictor(
             payload_coords=payload_coords,
             constraint_coords=constraint_coords,
+            domain_bounds=kwargs.get("domain_bounds"),
         )
 
         # 3. Map factors to actual physical radii
@@ -54,13 +55,14 @@ class CorrectionFactorToRadiusRangePredictor(ControlParametersPredictor):
         self,
         payload_coords: np.ndarray,
         constraint_coords: np.ndarray,
+        domain_bounds: Optional[Dict[str, Any]] = None,
     ) -> Tuple[np.ndarray, np.ndarray]:
         """Calculates minimum and maximum allowed radius limits per angle.
         
         Performs in-memory rasterization and ray-casting mirroring the GeometryEngine logic.
         """
         # Parse bounds from the template dat file if available
-        bounds = self._parse_simulation_bounds()
+        bounds = domain_bounds or self._parse_simulation_bounds()
 
         xlength = float(bounds["xlength"])
         ylength = float(bounds["ylength"])

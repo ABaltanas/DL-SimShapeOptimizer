@@ -1,32 +1,45 @@
 import os
+from pathlib import Path
+from typing import Union, List, Dict, Optional
 import numpy as np
 from skimage.draw import polygon
 from scipy.ndimage import binary_dilation
 
 class GeometryEngine:
-    def __init__(self, payload_path: str, domain_path: str, num_nodes: int = 6):
+    def __init__(
+        self,
+        payload_path: Union[str, Path, np.ndarray, List],
+        domain_path: Union[str, Path, np.ndarray, List],
+        num_nodes: int = 6,
+        domain_bounds: Optional[Dict] = None
+    ):
         """
-        Initializes the Geometric Processor by loading the static payload
+        Initializes the Geometric Processor by loading/rasterizing static payload
         and constraint-volume masks.
 
         Args:
-            payload_path (str): Path to the .pgm file representing the payload.
-                Convention: `1` = solid payload cell, `0` = fluid.
-            domain_path (str): Path to the .pgm file representing the
-                Constraint Volume (the bounding box the generated geometry
-                must not exceed). Convention: `1` = inside the allowed
-                box, `0` = outside it. This is NOT the wind-tunnel wall
-                mask used for Fluidchen boundary painting (Step 4) -- the
-                outer tunnel walls are always the array edges regardless
-                of this mask's shape.
+            payload_path: Path to the .pgm file representing the payload OR raw coordinate array.
+            domain_path: Path to the .pgm file representing the Constraint Volume OR raw coordinate array.
             num_nodes (int): Number of radial control points (equidistant).
+            domain_bounds (dict, optional): Parsed bounds for in-memory rasterization.
         """
         self.num_nodes = num_nodes
         print(f"[DEBUG] GeometryEngine: Loading payload and constraint-volume masks for {self.num_nodes} nodes...")
         
-        self.payload_mask = self._load_pgm(payload_path)
-        self.domain_mask = self._load_pgm(domain_path)
-        
+        if isinstance(payload_path, (str, Path)):
+            self.payload_mask = self._load_pgm(str(payload_path))
+        else:
+            if domain_bounds is None:
+                raise ValueError("domain_bounds must be provided when passing coordinates instead of PGM paths.")
+            self.payload_mask = self._rasterize_polygon(np.array(payload_path), domain_bounds)
+
+        if isinstance(domain_path, (str, Path)):
+            self.domain_mask = self._load_pgm(str(domain_path))
+        else:
+            if domain_bounds is None:
+                raise ValueError("domain_bounds must be provided when passing coordinates instead of PGM paths.")
+            self.domain_mask = self._rasterize_polygon(np.array(domain_path), domain_bounds)
+            
         if self.payload_mask.shape != self.domain_mask.shape:
             raise ValueError("Payload and Constraint Volume grids must have identical dimensions.")
             
@@ -121,6 +134,7 @@ class GeometryEngine:
         
         # Hard crop: Ensure no solid/fairing cells exist outside the allowed constraint volume
         final_binary_mask = np.logical_and(final_binary_mask, self.domain_mask).astype(np.uint8)
+        self.binary_mask = final_binary_mask
         
         # Step 4: Fluidchen Format Conversion
         fluidchen_mask = np.zeros((self.ny, self.nx), dtype=np.uint8)
@@ -263,3 +277,23 @@ class GeometryEngine:
                 f.write(line + "\n")
             
             f.write("\n# Legend:\n# 0  Fluid\n# 1  Inflow\n# 2  Outflow\n# 3  Wall/Obstacle\n")
+
+    def _rasterize_polygon(self, polygon_coords: np.ndarray, domain_bounds: Dict) -> np.ndarray:
+        xlength = float(domain_bounds["xlength"])
+        ylength = float(domain_bounds["ylength"])
+        imax = int(domain_bounds["imax"])
+        jmax = int(domain_bounds["jmax"])
+
+        nx = imax + 2
+        ny = jmax + 2
+
+        scale_x = imax / xlength
+        scale_y = jmax / ylength
+
+        grid = np.zeros((ny, nx), dtype=np.uint8)
+        grid_x = 1.0 + polygon_coords[:, 0].astype(float) * scale_x
+        grid_y = 1.0 + polygon_coords[:, 1].astype(float) * scale_y
+
+        rr, cc = polygon(grid_y, grid_x, grid.shape)
+        grid[rr, cc] = 1
+        return grid

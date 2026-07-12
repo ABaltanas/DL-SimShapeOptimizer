@@ -54,6 +54,35 @@ class MockSolver(BaseSimulationSolver):
         (out_dir / "c_2.vtk").write_text("vtk")
         return 0
 
+    def parse_domain_bounds(self, template_path: Path):
+        return {"xlength": 10.0, "ylength": 2.0, "imax": 100, "jmax": 20}
+
+    def prepare_case(
+        self,
+        workspace_dir: Path,
+        template_path: Path,
+        geometry_mask,
+        geometry_filename: str
+    ) -> Path:
+        case_file = workspace_dir / "case.dat"
+        case_file.write_text("t_end 1.0\ndt_value 0.5\n", encoding="utf-8")
+        return case_file
+
+    def get_progress(self, workspace_dir: Path, case_file: Path) -> float:
+        case_name = case_file.stem
+        out_dir = workspace_dir / f"{case_name}_Output"
+        if not out_dir.exists():
+            return 0.0
+        try:
+            vtk_count = len(list(out_dir.glob("*.vtk")))
+            return vtk_count / 3.0
+        except Exception:
+            return 0.0
+
+    def get_output_dir(self, workspace_dir: Path, case_file: Path) -> Path:
+        case_name = case_file.stem
+        return workspace_dir / f"{case_name}_Output"
+
 
 class TestSimulationEngine(unittest.TestCase):
 
@@ -156,7 +185,7 @@ class TestSimulationEngine(unittest.TestCase):
         # Solver run_simulation should not have been called
         solver.run_simulation.assert_not_called()
 
-    @patch("src.aerodynamic_optimizer.simulation_engine.SimulationEngine.subprocess.run")
+    @patch("src.aerodynamic_optimizer.simulation_engine.solvers.fluidchen_solver.subprocess.run")
     def test_fluidchen_solver_build_and_run(self, mock_subprocess):
         """Verify FluidchenSolver build logic and subprocess call parameters."""
         build_dir = self.tmp_path / "build"
@@ -165,8 +194,8 @@ class TestSimulationEngine(unittest.TestCase):
 
         # 1. Test build compilation execution
         mock_subprocess.return_value.returncode = 0
-        with patch("src.aerodynamic_optimizer.simulation_engine.SimulationEngine.Path.exists") as mock_exists, \
-             patch("src.aerodynamic_optimizer.simulation_engine.SimulationEngine.os.access") as mock_access:
+        with patch("src.aerodynamic_optimizer.simulation_engine.solvers.fluidchen_solver.Path.exists") as mock_exists, \
+             patch("src.aerodynamic_optimizer.simulation_engine.solvers.fluidchen_solver.os.access") as mock_access:
             # Mock exists checking: first returns False (no executable), second/third return True
             mock_exists.side_effect = [False, True, True]
             mock_access.return_value = True

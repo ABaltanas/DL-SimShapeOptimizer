@@ -87,7 +87,7 @@ class OptimizationOrchestrator:
             
         if dat_files:
             self.base_dat_template = dat_files[0]
-            self.domain_bounds = self._parse_domain_bounds(self.base_dat_template)
+            self.domain_bounds = self.simulation_engine.solver.parse_domain_bounds(self.base_dat_template)
         else:
             # Absolute fallback to standard defaults to avoid crash
             self.base_dat_template = Path("data/DeepLearning/weight_study_1/simulation/ChannelWithObstacle.dat")
@@ -392,6 +392,8 @@ class OptimizationOrchestrator:
             # The GNN weights are set ONCE here and stay fixed for all M cases.
             self.predictor.set_weights_vector(weights)
 
+            prepared_cases = {}
+
             for geometry_idx, training_case in enumerate(self.training_dataset):
                 payload_coords, constraint_coords, boundary_coords = training_case
                 run_dir = self.workspace_base / f"run_{geometry_idx}"
@@ -408,34 +410,32 @@ class OptimizationOrchestrator:
                     payload_coords=payload_coords,
                     constraint_coords=constraint_coords,
                     boundary_coords=boundary_coords,
+                    domain_bounds=self.domain_bounds,
                 )
                 predicted_radii_cache[(candidate_idx, geometry_idx)] = radii
 
-                # (b) Rasterize payload and constraint polygons to PGM masks
-                payload_pgm    = run_dir / "payload.pgm"
-                constraint_pgm = run_dir / "constraint.pgm"
-                geometry_pgm   = run_dir / "geometry.pgm"
+                geometry_pgm = run_dir / "geometry.pgm"
 
-                self._rasterize_polygon_to_pgm(payload_coords,    payload_pgm)
-                self._rasterize_polygon_to_pgm(constraint_coords, constraint_pgm)
-
-                # (c) GeometryEngine: fit spline, apply boolean OR with payload
+                # (c) GeometryEngine: fit spline, apply boolean OR with payload (in-memory)
                 engine = GeometryEngine(
-                    str(payload_pgm),
-                    str(constraint_pgm),
+                    payload_coords,
+                    constraint_coords,
                     num_nodes=self.num_nodes,
+                    domain_bounds=self.domain_bounds,
                 )
                 final_mask = engine.generate_geometry(radii, str(geometry_pgm))
 
                 # Plot and save candidate geometry to case-specific folder
                 self._plot_geometry_case(geometry_idx, engine, final_mask, radii, epoch, candidate_idx + 1)
 
-                # (d) Write fluidchen.dat pointing at the new geometry
-                self._prepare_case_dat(
+                # (d) Prepare case via active solver
+                prepared_case_path = self.simulation_engine.solver.prepare_case(
+                    workspace_dir=run_dir,
                     template_path=self.base_dat_template,
-                    output_path=run_dir / "fluidchen.dat",
+                    geometry_mask=engine.binary_mask,
                     geometry_filename=geometry_pgm.name,
                 )
+                prepared_cases[geometry_idx] = prepared_case_path
 
             # -- STEP 2: Run ALL M simulations in one parallel batch ----------
             # The shared SimulationEngine already points at workspace_base and
@@ -451,8 +451,8 @@ class OptimizationOrchestrator:
             for geometry_idx in range(dataset_size):
                 run_dir    = self.workspace_base / f"run_{geometry_idx}"
                 run_key    = str(run_dir)
-                dat_stem   = "fluidchen"          # matches the filename written above
-                vtk_dir    = run_dir / f"{dat_stem}_Output"
+                case_file  = prepared_cases[geometry_idx]
+                vtk_dir    = self.simulation_engine.solver.get_output_dir(run_dir, case_file)
 
                 sim_status = run_statuses.get(run_key)
                 if sim_status in {"success", "skipped"}:
@@ -552,7 +552,8 @@ class OptimizationOrchestrator:
             geometryID="inference", 
             payload_coords=unseen_payload_coords, 
             constraint_coords=unseen_constraint_coords, 
-            boundary_coords=unseen_boundary_coords
+            boundary_coords=unseen_boundary_coords,
+            domain_bounds=self.domain_bounds,
         )
 
         self._log_geometry_prediction(
@@ -570,20 +571,14 @@ class OptimizationOrchestrator:
         run_dir = inference_base / "run_0"
         run_dir.mkdir(parents=True, exist_ok=True)
 
-        payload_path = run_dir / "_inference_payload.pgm"
-        domain_path = run_dir / "_inference_constraint.pgm"
         simulation_pgm_path = run_dir / "geometry.pgm"
-        case_dat_path = run_dir / "fluidchen.dat"
-
-        print("[INFERENCE] Rasterizing unseen payload / constraint masks...")
-        self._rasterize_polygon_to_pgm(unseen_payload_coords, payload_path)
-        self._rasterize_polygon_to_pgm(unseen_constraint_coords, domain_path)
 
         print("[INFERENCE] Constructing fairing geometry and applying physical OR constraints...")
         inference_geometry_engine = GeometryEngine(
-            payload_path=str(payload_path),
-            domain_path=str(domain_path),
+            unseen_payload_coords,
+            unseen_constraint_coords,
             num_nodes=self.num_nodes,
+            domain_bounds=self.domain_bounds,
         )
         final_mask = inference_geometry_engine.generate_geometry(
             optimal_radii,
@@ -595,9 +590,11 @@ class OptimizationOrchestrator:
         if output_path != simulation_pgm_path:
             shutil.copy2(simulation_pgm_path, output_path)
 
-        self._prepare_case_dat(
+        # Prepare case via solver
+        prepared_case_path = self.simulation_engine.solver.prepare_case(
+            workspace_dir=run_dir,
             template_path=self.base_dat_template,
-            output_path=case_dat_path,
+            geometry_mask=inference_geometry_engine.binary_mask,
             geometry_filename=simulation_pgm_path.name,
         )
 
@@ -620,7 +617,7 @@ class OptimizationOrchestrator:
                 f"{run_dir} (status: {simulation_status!r})."
             )
 
-        vtk_output_dir = run_dir / f"{case_dat_path.stem}_Output"
+        vtk_output_dir = self.simulation_engine.solver.get_output_dir(run_dir, prepared_case_path)
         print("[INFERENCE] Calculating validation drag coefficient...")
         drag_coefficient = self.physics_engine.calculate_coefficient(
             str(vtk_output_dir)
