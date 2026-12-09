@@ -1,87 +1,310 @@
-# DL-SimShapeOptimizer (CFD Project Optimizer)
+![DL-SSO Banner](https://ghrb.waren.build/render/banner?header=DL-SSO&subheader=Zero-Shot+Inverse+Aerodynamic+Design+via+Deep+Neuroevolution&bg=0F172A-0F766E&color=FFFFFF&headerfont=Barlow&subheaderfont=Inter&support=false)
 
-An end-to-end Python/C++ framework for **Zero-Shot Inverse Aerodynamic Design via Deep Neuroevolution**.
+<p align="center">
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10--3.12-3776AB?logo=python&logoColor=white" alt="Python" /></a>
+  <a href="https://pytorch.org/"><img src="https://img.shields.io/badge/PyTorch-2.0%2B%20%7C%20PyG-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch" /></a>
+  <a href="docs/architecture/UMLdiagrams/class_diagram.md"><img src="https://img.shields.io/badge/Design-Contracts%20%2B%20DI-0F766E" alt="Architecture" /></a>
+  <a href="src/aerodynamic_optimizer/simulation_engine/solvers/"><img src="https://img.shields.io/badge/CFD-Fluidchen%20%7C%20SU2-1D4ED8" alt="CFD Solvers" /></a>
+  <a href="https://www.tum.de/"><img src="https://img.shields.io/badge/TUM-CFD%20Lab-3070B3" alt="TUM" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
+</p>
 
-Instead of running a shape-optimization loop per target geometry, this system uses Covariance Matrix Adaptation Evolution Strategy (CMA-ES) to evolve the **weight tensors of a Neural Generator (GNN/MLP)**. Once trained, the frozen GNN predicts optimal aerodynamic fairing control parameters in milliseconds for unseen payload and constraint polygons while strictly enforcing spatial bounds.
+**DL-SSO** (Deep Learning Simulation Shape Optimizer) brings the entire workflow of **Zero-Shot Inverse Aerodynamic Design** under one roof.
 
----
+In plain words: it lets you **train a neural network, coupled to a geometry engine, that learns to draw highly aerodynamic shapes** (for example, shapes with a very low drag coefficient $C_d$) for a given set of problem conditions — the object you need to cover, the space you are allowed to use, and the walls of the domain.
 
-## Key Features
+To make that possible, DL-SSO runs a full pipeline with a **CFD solver built right into the training loop**. Every shape the network proposes during training is actually simulated, and the resulting drag is what tells the network whether it is getting better or worse.
 
-* **Zero-Shot Inference:** Predicts optimal aerodynamic shapes under physical constraints in milliseconds.
-* **Strict Packaging Constraints:** [geometry_engine.py](src/aerodynamic_optimizer/geometry_engine/geometry_engine.py) uses boolean operations (`OR` / `AND`) to guarantee full payload enclosure and clip splines within constraint boundaries.
-* **Solver-Agnostic CFD Orchestration:** [simulation_engine.py](src/aerodynamic_optimizer/simulation_engine/simulation_engine.py) supports both **Fluidchen** (`external/fluidchen_cpp`) and **SU2** (`SU2Solver`) via `BaseSimulationSolver`.
-* **Transient Drag Evaluation:** [physics_coefficient_engine.py](src/aerodynamic_optimizer/physics_coefficient_engine/physics_coefficient_engine.py) evaluates steady-state $C_d$ from Fluidchen VTK series (`CustomASCIIParser`) or SU2 `history.csv` (`SU2HistoryParser`).
-* **Terminal User Interface (TUI) & Interactive Viewer:** Includes a live `rich` TUI dashboard, Matplotlib geometry editor, and standalone HTML/JS CFD flow viewer.
+The framework is designed to **make training this network easy**, and to be **fully scalable and modifiable** for similar experiments. It is built on **typed data contracts** and **Dependency Injection**, so you can plug in **new neural network architectures, geometry engines, or CFD solvers** without rewriting the training loop.
 
-Architecture diagrams (Class, State, and Sequence in Mermaid) live in [docs/architecture/UMLdiagrams/](docs/architecture/UMLdiagrams/class_diagram.md).
-
----
-
-## Requirements & Installation
-
-1. **Submodules & Python Environment (Python 3.10+):**
-   ```bash
-   git submodule update --init --recursive
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -e ".[dev]"
-   ```
-
-2. **C++ CFD Solver (Fluidchen):**
-   Located in `external/fluidchen_cpp` (auto-compiled on first run by `FluidchenSolver`). To build manually:
-   ```bash
-   mkdir -p external/fluidchen_cpp/build
-   cd external/fluidchen_cpp/build
-   cmake -DCMAKE_BUILD_TYPE=RELEASE ..
-   make -j
-   cd ../../..
-   ```
+<p align="center">
+  <img src="docs/assets/images/pipeline_overview.jpg" alt="DL-SSO pipeline overview" width="95%" />
+</p>
 
 ---
 
-## CLI Usage Commands
+## Example Results
 
-Run all commands from the repository root with `.venv` active (or via `.venv/bin/python`).
+Shapes predicted by a trained network for different cases, shown on top of the simulated flow field. The **red box** is the payload (the object to cover), the **dashed green box** is the space the shape is allowed to use, and the **pink curve** is the fairing generated by the network through its control points (blue dots).
 
-All execution commands should be run from the repository root with `.venv` active (or via `.venv/bin/python`).
+<p align="center">
+  <img src="docs/assets/images/result_case_1.png" alt="Predicted fairing, case 1" width="90%" />
+  <img src="docs/assets/images/result_case_2.png" alt="Predicted fairing, case 2" width="90%" />
+  <img src="docs/assets/images/result_case_3.png" alt="Predicted fairing, case 3" width="90%" />
+</p>
 
-### Quickstart Example (Hardcoded End-to-End Script)
+---
+
+## Motivation
+
+This project started as an experiment during the **CFD Lab** at the **Technical University of Munich (TUM)**, around one simple question: *if you connect a neural network directly to a geometry engine and a real CFD solver, can it learn to create truly aerodynamic shapes — and still do well on payloads and area restrictions that the model has never seen before?*
+
+In usual deep learning you start from a ready-made dataset and train with backpropagation. **Here there is no dataset.** Each time the optimizer proposes new network weights, the network has to draw new shapes, those shapes must respect the physical limits, they have to be simulated with CFD to get their real drag, and that drag is fed back into training. In other words, **the dataset is created and evaluated on the fly**, inside the training loop.
+
+Keeping that "simulation-in-the-loop" process reliable across different solvers, geometries, and parameter studies quickly became too much for loose scripts. That is why I built this framework: to automate the whole pipeline, reuse CFD results that were already computed, and make it simple to try new network designs or new CFD solvers.
+
+---
+
+## Features
+
+### Neural Network & Training
+
+- **Instant predictions on new cases (zero-shot):**  
+  Instead of running a separate optimization for every new geometry, **CMA-ES** (an evolutionary algorithm) tunes the weights of a **graph neural network (GNN + MLP)** built with PyTorch Geometric. Once trained, the network gives you an optimized shape for a new payload in milliseconds.
+- **Interchangeable network designs:**  
+  Choose between predicting the shape radii directly (`ControlParametersPredictor`) or predicting a value between 0 and 1 that is mapped into the allowed range $[r_{\min}, r_{\max}]$ (`CorrectionFactorToRadiusRangePredictor`).
+- **Optimizer independent from PyTorch:**  
+  `CMAESOptimizer` only works with plain NumPy vectors and automatically penalizes broken results (`NaN`/`Inf`), so it can be reused with any model.
+
+### Geometry & Physical Limits
+
+- **Geometry engine:**  
+  `GeometryEngine` turns a few control points into a smooth closed curve (Cardinal spline) and converts it into the grid used by the solver.
+- **Always-valid shapes:**  
+  Every generated shape is guaranteed to **fully cover the payload** and to **stay inside the allowed space**. Invalid shapes never reach the CFD solver.
+
+### CFD & Drag Evaluation
+
+- **Swappable CFD solvers:**  
+  Run simulations in parallel with the C++ **Fluidchen** solver or with **SU2**, both behind the same common interface (`BaseSimulationSolver`).
+- **Smart caching:**  
+  If a simulation with exactly the same inputs was already run, it is detected (via SHA-256 hashes) and skipped.
+- **Solver-independent drag calculation:**  
+  Each solver converts its own output files into a common format (`SimulationOutput`), so `PhysicsCoefficientEngine` can compute $C_d$ the same way no matter which solver was used.
+
+### Monitoring & Interactive Tools
+
+- **Live training dashboard:**  
+  See CFD progress bars, shape previews, and how drag improves over generations directly in your terminal (`RichTUIMonitor` or `ConsoleMonitor`).
+- **Interactive editor & flow viewer:**  
+  Draw your own payloads and allowed spaces (`scripts/infer.py --interactive`), get a predicted shape, validate it with CFD, and explore the flow in an interactive HTML viewer or as timelapse videos.
+
+---
+
+## Installation
+
+### Prerequisites
+
+- **Python 3.10 – 3.12** and **PyTorch 2.0+** (with PyTorch Geometric)
+- **CMake** and a C++ compiler (`g++` / `clang++`) for building the **Fluidchen** solver (or an **SU2** installation for `SU2Solver`)
+
+### 1. Clone the repository (including submodules)
+
+The C++ **Fluidchen** CFD solver is included as a Git submodule under `external/fluidchen_cpp`, so clone with `--recurse-submodules`:
+
 ```bash
-# Run hardcoded 2-case training + zero-shot inference example (add --mock for dry-run)
-python scripts/examples/quickstart.py
+git clone --recurse-submodules https://github.com/ABaltanas/DL-SimShapeOptimizer.git
+cd DL-SimShapeOptimizer
 ```
 
-### 1. Initialize & Train a Weight Study
+If you already cloned without submodules, initialize them with:
+
 ```bash
-# Initialize study folder under studies/weight_study_1
+git submodule update --init --recursive
+```
+
+### 2. Set up a virtual environment & install the package
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install -e ".[dev]"
+```
+
+*(Note: `FluidchenSolver` automatically compiles `external/fluidchen_cpp` on first run. To compile it manually, run `cmake -DCMAKE_BUILD_TYPE=RELEASE .. && make -j` inside `external/fluidchen_cpp/build`.)*
+
+### 3. Verify the setup
+
+```bash
+# Fast unit & mocked integration suite (no CFD binary required)
+pytest -m "not cfd" -q
+
+# End-to-end training + inference dry-run with mocked CFD solver
+python scripts/examples/quickstart.py --mock
+```
+
+---
+
+## Architecture
+
+The framework works in two phases: first you **train** the network once, then you can **use it (inference)** on as many new cases as you want.
+
+- **Inference (Mode B):** the trained (frozen) network receives a new, unseen case and predicts its shape right away, in milliseconds. Optionally, a CFD run checks the final $C_d$.
+- **Training (Mode A):** CMA-ES proposes many versions of the network weights. For each version, the network predicts a shape for every training case, the geometry engine builds it, the CFD solver simulates all cases in parallel, and the average drag becomes the score. The best weights are kept and the loop repeats.
+
+<table>
+  <tr>
+    <th align="center">Inference (Mode B)</th>
+    <th align="center">Training (Mode A)</th>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="25%"><img src="docs/assets/images/inference_flow.png" alt="Inference flow" /></td>
+    <td align="center" valign="top" width="75%"><img src="docs/assets/images/training_loop.png" alt="Training loop" /></td>
+  </tr>
+</table>
+
+### Building blocks
+
+Each part of the pipeline is an independent block that is **passed in from the outside** (Dependency Injection). The blocks only talk to each other through simple shared data objects defined in [`contracts.py`](src/aerodynamic_optimizer/contracts.py) (`DomainBounds`, `DesignCase`, `GeometryResult`, `FlowFrame`, `SimulationOutput`, `TrainingSnapshot`). This means you can replace one block without touching the others.
+
+`OptimizationOrchestrator` connects **6 blocks**:
+
+| Block | What it does | Available implementations |
+|---|---|---|
+| **Predictor** | Turns the case (payload, allowed space, domain walls) into a small graph and predicts the shape control points. | `ControlParametersPredictor`, `CorrectionFactorToRadiusRangePredictor` |
+| **Geometry engine** | Builds a valid, smooth shape from the control points. | `GeometryEngine` |
+| **Simulation engine** | Prepares and runs the CFD cases in parallel, skipping cached runs. | `FluidchenSolver`, `SU2Solver` + `LocalWorkspaceManager` |
+| **Physics engine** | Computes the drag coefficient $C_d$ from the simulation results. | `PhysicsCoefficientEngine` |
+| **Optimizer** | Evolves the network weights to reduce the average drag. | `CMAESOptimizer` |
+| **Monitor** | Shows training progress live. | `RichTUIMonitor`, `ConsoleMonitor` |
+
+Want to try something new? Write a class that follows the same interface (for example, a new solver implementing `BaseSimulationSolver`) and pass it to the orchestrator.
+
+### How to instantiate `OptimizationOrchestrator`
+
+```python
+from pathlib import Path
+import numpy as np
+
+from aerodynamic_optimizer.control_parameters_predictor import (
+    CorrectionFactorToRadiusRangePredictor,
+)
+from aerodynamic_optimizer.geometry_engine import GeometryEngine
+from aerodynamic_optimizer.orchestrator import OptimizationOrchestrator
+from aerodynamic_optimizer.physics_coefficient_engine import PhysicsCoefficientEngine
+from aerodynamic_optimizer.simulation_engine import (
+    ConsoleMonitor,
+    FluidchenSolver,
+    LocalWorkspaceManager,
+    SimulationEngine,
+)
+from aerodynamic_optimizer.weights_optimizer import CMAESOptimizer
+
+study_dir = Path("studies/demo")
+solver = FluidchenSolver()
+domain_bounds = solver.parse_domain_bounds(study_dir / "simulation" / "ChannelWithObstacle.dat")
+
+geometry_engine = GeometryEngine(num_nodes=6, domain_bounds=domain_bounds)
+
+predictor = CorrectionFactorToRadiusRangePredictor(
+    weights_path=str(study_dir),
+    mode="learning",
+    geometry_engine=geometry_engine,
+)
+
+optimizer = CMAESOptimizer(
+    x0=predictor.get_weights_vector(),
+    sigma0=0.2,
+    popsize=8,
+    penalty_score=100.0,
+    seed=42,
+)
+
+monitor = ConsoleMonitor()  # or RichTUIMonitor() for live terminal dashboard
+simulation_engine = SimulationEngine(
+    solver=solver,
+    workspace_manager=LocalWorkspaceManager(input_patterns=solver.get_input_patterns()),
+    monitor=monitor,
+    base_path=Path("tmp/run_workspaces"),
+    max_workers=4,
+)
+
+physics_engine = PhysicsCoefficientEngine(
+    solver=solver,
+    ref_area=None,  # set a float for constant-area normalization
+    penalty_score=100.0,
+)
+
+orchestrator = OptimizationOrchestrator(
+    study_dir=str(study_dir),
+    training_dataset=training_dataset,
+    predictor=predictor,
+    geometry_engine=geometry_engine,
+    simulation_engine=simulation_engine,
+    physics_engine=physics_engine,
+    optimizer=optimizer,
+    monitor=monitor,
+    num_nodes=6,
+)
+
+best_weights = orchestrator.train(max_generations=50, popsize=8)
+```
+
+### Documentation & Diagrams
+
+- **Complete class architecture diagram:**  
+  [`docs/architecture/UMLdiagrams/class_diagram.md`](docs/architecture/UMLdiagrams/class_diagram.md)
+- **End-to-end Phase A & Phase B sequence diagrams:**  
+  [`docs/architecture/UMLdiagrams/sequence_diagram.md`](docs/architecture/UMLdiagrams/sequence_diagram.md)
+- **Per-module design notes:**  
+  [Orchestrator](docs/architecture/orchestrator.md) · [Predictor](docs/architecture/control_parameters_predictor/) · [Geometry Engine](docs/architecture/geometry_engine/) · [Simulation Engine](docs/architecture/simulation_engine/) · [Physics Engine](docs/architecture/physics_coefficient_engine/) · [Weights Optimizer](docs/architecture/weights_optimizer/)
+
+---
+
+## Quickstart & Ready-to-Run Scripts
+
+Run all commands from the repository root with `.venv` active:
+
+```bash
+# 1. Self-contained hardcoded 2-case training + inference example (add --mock for dry-run)
+python scripts/examples/quickstart.py --mock
+
+# 2. Initialize a standard 4-case training study under studies/weight_study_1
 python scripts/train.py weight_study_1 --create-standard
 
-# Train or auto-resume from weights/best_weights.pt
+# 3. Train (or automatically resume from weights/best_weights.pt)
 python scripts/train.py weight_study_1 --generations 50 --popsize 16
-```
 
-### 2. Zero-Shot Inference & Interactive Geometry Editor
-```bash
-# Interactive Matplotlib geometry editor + zero-shot inference + HTML viewer
+# 4. Zero-shot inference: interactive Matplotlib geometry editor + HTML flow viewer
 python scripts/infer.py weight_study_1 --interactive
 
-# Single case ID, JSON file path, or batch JSON
+# 5. Zero-shot inference on a single case ID or the 10-case benchmark suite
 python scripts/infer.py weight_study_1 1
 python scripts/infer.py weight_study_1 data/cases/inference_benchmark.json
+
+# 6. Hyperparameter scale study (sigma0, popsize, control nodes, variable vs constant area)
+python scripts/studies/run_scale_study.py --epsilon 5 --multiplier 1 --control-points 6 --evaluator constant_area
 ```
 
-### 3. Hyperparameter Scale Studies & Utilities
-```bash
-# Run single-case hyperparameter scale study (variable or constant reference area)
-python scripts/studies/run_scale_study.py --epsilon 5 --multiplier 1 --control-points 6 --evaluator constant_area
+Additional utilities under `scripts/`:
+- `bash scripts/studies/launch_tmux.sh --mode standard` — launch parallel hyperparameter sweeps in `tmux`.
+- `python scripts/tools/inputcase_generator.py --mode visualize --json-path data/cases/inference_benchmark.json` — inspect or author JSON geometry cases.
+- `python scripts/tools/generate_timelapses.py` — build MP4/GIF/grid timelapses of fairing evolution with `ffmpeg`.
 
-# Launch parallel scale studies in tmux
-bash scripts/studies/launch_tmux.sh --mode standard
+---
 
-# Geometry editor/visualizer & timelapse tools
-python scripts/tools/inputcase_generator.py --mode visualize --json-path data/cases/inference_benchmark.json
-python scripts/tools/generate_timelapses.py
+## Repository Structure
+
+```text
+├── src/aerodynamic_optimizer/
+│   ├── contracts.py                     # Typed dataclass contracts (DomainBounds, GeometryResult, SimulationOutput, TrainingSnapshot)
+│   ├── paths.py                         # Canonical repository, external solver, and data paths
+│   ├── orchestrator/                    # OptimizationOrchestrator, RichTUIMonitor, plotting, history_logger
+│   ├── control_parameters_predictor/    # ControlParametersPredictor & CorrectionFactorToRadiusRangePredictor
+│   ├── geometry_engine/                 # Stateless GeometryEngine (ray-casting, Cardinal splines, boolean OR/AND)
+│   ├── simulation_engine/               # SimulationEngine, BaseSimulationSolver, BaseWorkspaceManager, BaseTrainingMonitor, FluidchenSolver, SU2Solver
+│   ├── physics_coefficient_engine/      # Solver-agnostic PhysicsCoefficientEngine & study factory
+│   ├── weights_optimizer/               # Pure-NumPy CMAESOptimizer
+│   └── visualization/                   # GeometryEditor, GeometryVisualizer, inference runner & HTML/PNG flow plots
+├── scripts/
+│   ├── train.py                         # Primary CLI: init, train, and resume studies
+│   ├── infer.py                         # Unified inference CLI (--interactive GUI, case ID, or JSON batch)
+│   ├── examples/quickstart.py           # Minimal self-contained training + inference walkthrough (--mock supported)
+│   ├── studies/                         # Hyperparameter scale study runner & tmux launcher
+│   └── tools/                           # Geometry case generator, timelapse builder, architecture diagram scripts
+├── external/
+│   ├── fluidchen_cpp/                   # C++ Fluidchen CFD solver (Git submodule)
+│   └── su2_bin/                         # Local SU2 binaries target (gitignored)
+├── data/
+│   ├── cases/                           # training_default.json & inference_benchmark.json
+│   └── Fluidchen/Example/               # Reference benchmark cases (ChannelWithObstacle_C1, C2)
+├── docs/
+│   ├── architecture/UMLdiagrams/        # Mermaid class & sequence diagrams
+│   └── coding_rules/                    # Python, Git, and testing conventions
+├── notebooks/                           # Interactive tutorial notebooks
+├── tests/                               # Unit, mocked integration, numerical benchmark, and @pytest.mark.cfd tests
+└── studies/ · tmp/                      # Gitignored local training outputs and CFD run workspaces
 ```
 
 ---
@@ -89,9 +312,23 @@ python scripts/tools/generate_timelapses.py
 ## Testing & Validation
 
 ```bash
-# Run all fast unit & mocked integration tests
-python -m pytest -m "not cfd" -v
+# Fast unit, contract, numerical benchmark (C1/C2), and mocked integration tests
+pytest -m "not cfd" -v
 
-# Run full real-CFD pipeline tests (requires built Fluidchen binary)
-python -m pytest -m cfd -v
+# Full real-CFD pipeline test (requires compiled Fluidchen binary)
+pytest -m cfd -v
 ```
+
+---
+
+## Acknowledgments
+
+- **Fluidchen:** 2D incompressible Navier–Stokes solver developed during the *CFD Lab* at the **Technical University of Munich (TUM)**.
+- **SU2:** Open-source multiphysics CFD suite ([SU2 Foundation](https://su2code.github.io/)).
+- **CMA-ES (`pycma`) & PyTorch Geometric:** Evolutionary optimization and graph neural network building blocks.
+
+---
+
+## License
+
+This project is released under the [MIT License](LICENSE).
