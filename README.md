@@ -1,36 +1,38 @@
-# CFD Project Optimizer
+# DL-SimShapeOptimizer (CFD Project Optimizer)
 
-An end-to-end Python/C++ pipeline for **Zero-Shot Inverse Aerodynamic Design via Deep Neuroevolution**. 
+An end-to-end Python/C++ framework for **Zero-Shot Inverse Aerodynamic Design via Deep Neuroevolution**.
 
-Instead of optimizing a single fairing shape at a time, this system uses Covariance Matrix Adaptation Evolution Strategy (CMA-ES) to optimize the **weight tensors of a Neural Generator (GNN/MLP)**. Once trained, the GNN predicts optimal shape control parameters (or density maps) for any new payload geometry instantly, bypassing heavy fluid simulations at runtime.
+Instead of running a shape-optimization loop per target geometry, this system uses Covariance Matrix Adaptation Evolution Strategy (CMA-ES) to evolve the **weight tensors of a Neural Generator (GNN/MLP)**. Once trained, the frozen GNN predicts optimal aerodynamic fairing control parameters in milliseconds for unseen payload and constraint polygons while strictly enforcing spatial bounds.
 
 ---
 
-## 🚀 Key Features
+## Key Features
 
 * **Zero-Shot Inference:** Predicts optimal aerodynamic shapes under physical constraints in milliseconds.
-* **Strict Packaging Constraints:** The [GeometryEngine](src/aerodynamic_optimizer/geometry_engine/GeometryEngine.py) uses boolean operations (logical `OR`) to guarantee the payload is fully enclosed, and clips splines within constraint boundaries.
-* **Transient Drag Evaluation:** The [PhysicsCoefficientEngine](src/aerodynamic_optimizer/physics_coefficient_engine/PhysicsCoefficientEngine.py) integrates transient boundary pressures on solid walls over a steady-state time window (default: final 15% of VTK files).
-* **Parallel Simulation Orchestration:** Spawns concurrent C++ *Fluidchen* CFD solvers inside CPU-bound workspace pools to evaluate neural candidate fitness.
-* **Terminal User Interface (TUI):** Includes a dynamic dashboard built with `rich` to track simulation progress, completion bars, and solver statuses.
+* **Strict Packaging Constraints:** [geometry_engine.py](src/aerodynamic_optimizer/geometry_engine/geometry_engine.py) uses boolean operations (`OR` / `AND`) to guarantee full payload enclosure and clip splines within constraint boundaries.
+* **Solver-Agnostic CFD Orchestration:** [simulation_engine.py](src/aerodynamic_optimizer/simulation_engine/simulation_engine.py) supports both **Fluidchen** (`external/fluidchen_cpp`) and **SU2** (`SU2Solver`) via `BaseSimulationSolver`.
+* **Transient Drag Evaluation:** [physics_coefficient_engine.py](src/aerodynamic_optimizer/physics_coefficient_engine/physics_coefficient_engine.py) evaluates steady-state $C_d$ from Fluidchen VTK series (`CustomASCIIParser`) or SU2 `history.csv` (`SU2HistoryParser`).
+* **Terminal User Interface (TUI) & Interactive Viewer:** Includes a live `rich` TUI dashboard, Matplotlib geometry editor, and standalone HTML/JS CFD flow viewer.
+
+Architecture diagrams (Class, State, and Sequence in Mermaid) live in [docs/architecture/UMLdiagrams/](docs/architecture/UMLdiagrams/class_diagram.md).
 
 ---
 
-## 📦 Requirements & Installation
+## Requirements & Installation
 
-1. **Virtual Environment Setup:**
-   Ensure Python 3.10+ is installed. Activate your environment and install dependencies:
+1. **Submodules & Python Environment (Python 3.10+):**
    ```bash
-   source venv/bin/activate
-   pip install -r requirements.txt
+   git submodule update --init --recursive
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -e ".[dev]"
    ```
-   *(Dependencies include PyTorch, PyTorch Geometric, `cma`, `matplotlib`, `scipy`, `scikit-image`, and `pyyaml`)*
 
 2. **C++ CFD Solver (Fluidchen):**
-   The C++ solver submodule is located in `src/fluidchen_cpp`. The python orchestrator automatically builds it during execution. To build it manually:
+   Located in `external/fluidchen_cpp` (auto-compiled on first run by `FluidchenSolver`). To build manually:
    ```bash
-   mkdir -p src/fluidchen_cpp/build
-   cd src/fluidchen_cpp/build
+   mkdir -p external/fluidchen_cpp/build
+   cd external/fluidchen_cpp/build
    cmake -DCMAKE_BUILD_TYPE=RELEASE ..
    make -j
    cd ../../..
@@ -38,49 +40,58 @@ Instead of optimizing a single fairing shape at a time, this system uses Covaria
 
 ---
 
-## 🛠️ CLI Usage Commands
+## CLI Usage Commands
 
-All execution commands should be run from the repository root.
+Run all commands from the repository root with `.venv` active (or via `.venv/bin/python`).
 
-### 1. Initialize a Weight Study Folder
-Before training, initialize a structured study folder under `data/DeepLearning/` containing standard configuration, a simulation `.dat` template, and training cases:
+All execution commands should be run from the repository root with `.venv` active (or via `.venv/bin/python`).
+
+### Quickstart Example (Hardcoded End-to-End Script)
 ```bash
+# Run hardcoded 2-case training + zero-shot inference example (add --mock for dry-run)
+python scripts/examples/quickstart.py
+```
+
+### 1. Initialize & Train a Weight Study
+```bash
+# Initialize study folder under studies/weight_study_1
 python scripts/train.py weight_study_1 --create-standard
-```
-This sets up `data/DeepLearning/weight_study_1/` with a default `config.yaml`, the default `geometries.json` with 4 payload cases, and simulation configurations.
 
-### 2. Train New Weights
-Run the CMA-ES neuroevolution training loop over the loaded geometry dataset:
-```bash
+# Train or auto-resume from weights/best_weights.pt
 python scripts/train.py weight_study_1 --generations 50 --popsize 16
 ```
-* **`--generations`**: Maximum number of evolutionary epochs to run (default: 50).
-* **`--popsize`**: Number of mutated GNN candidates evaluated per generation (default: 16).
 
-### 3. Resume Training
-If a training run is interrupted, you can resume it simply by executing the same training command:
+### 2. Zero-Shot Inference & Interactive Geometry Editor
 ```bash
-python scripts/train.py weight_study_1 --generations 50 --popsize 16
-```
-The GNN loader detects the presence of the best historical checkpoint (`weights/best_weights.pt`) in the study directory, loads it, and CMA-ES automatically resumes searching centered around those weights.
+# Interactive Matplotlib geometry editor + zero-shot inference + HTML viewer
+python scripts/infer.py weight_study_1 --interactive
 
-### 4. Interactive Geometry Editor & Inference
-Run real-time zero-shot inference on custom-drawn shapes:
-```bash
-python scripts/run_inference_combined.py weight_study_1
+# Single case ID, JSON file path, or batch JSON
+python scripts/infer.py weight_study_1 1
+python scripts/infer.py weight_study_1 data/cases/inference_benchmark.json
 ```
-* If no weight folder is provided as an argument, the script will scan the `data/DeepLearning/` directory and prompt you to choose one.
-* This launches an interactive Matplotlib GUI where you can adjust the payload box, constraint limits, and instantly see the GNN-predicted fairing, then run a Fluidchen simulation to verify the drag coefficient ($C_d$).
+
+### 3. Hyperparameter Scale Studies & Utilities
+```bash
+# Run single-case hyperparameter scale study (variable or constant reference area)
+python scripts/studies/run_scale_study.py --epsilon 5 --multiplier 1 --control-points 6 --evaluator constant_area
+
+# Launch parallel scale studies in tmux
+bash scripts/studies/launch_tmux.sh --mode standard
+
+# Geometry editor/visualizer & timelapse tools
+python scripts/tools/inputcase_generator.py --mode visualize --json-path data/cases/inference_benchmark.json
+python scripts/tools/generate_timelapses.py
+```
 
 ---
 
-## 🧪 Testing & Validation
+## Testing & Validation
 
-Run the complete test suite (unit and integration tests) using Python's `unittest`:
 ```bash
-python -m unittest discover -s tests -p "test_*.py"
+# Run all fast unit & mocked integration tests
+python -m pytest -m "not cfd" -v
+
+# Run full real-CFD pipeline tests (requires built Fluidchen binary)
+python -m pytest -m cfd -v
 ```
-Individual module tests can also be executed:
-* **Physics Engine:** `python -m unittest tests/physics_coefficient_engine/test_interface.py`
-* **Geometry Engine:** `python -m unittest tests/geometry_engine/test_GeometryEngine.py`
-* **Orchestrator:** `python -m unittest tests/orchestrator/test_orchestrator.py`

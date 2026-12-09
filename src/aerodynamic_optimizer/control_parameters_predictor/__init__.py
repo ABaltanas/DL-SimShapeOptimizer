@@ -1,6 +1,9 @@
 """Control parameters predictor package."""
 
-from .ControlParametersPredictor import ControlParametersPredictor
-from .CorrectionFactorToRadiusRangePredictor import CorrectionFactorToRadiusRangePredictor
+from .correction_factor_predictor import CorrectionFactorToRadiusRangePredictor
+from .predictor import ControlParametersPredictor
 
-__all__ = ["ControlParametersPredictor", "CorrectionFactorToRadiusRangePredictor"]
+__all__ = [
+    "ControlParametersPredictor",
+    "CorrectionFactorToRadiusRangePredictor",
+]

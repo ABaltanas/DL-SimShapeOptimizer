@@ -12,26 +12,24 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-import numpy as np
-import pytest
-import matplotlib.pyplot as plt
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.colors as mcolors
 import matplotlib.patches as patches
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
 
-from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, RichTUIPrinter
-from src.aerodynamic_optimizer.geometry_engine.GeometryEngine import GeometryEngine
-from src.aerodynamic_optimizer.control_parameters_predictor.ControlParametersPredictor import ControlParametersPredictor
-from src.aerodynamic_optimizer.simulation_engine.SimulationEngine import (
+from aerodynamic_optimizer.control_parameters_predictor import ControlParametersPredictor
+from aerodynamic_optimizer.geometry_engine import GeometryEngine
+from aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, RichTUIPrinter
+from aerodynamic_optimizer.physics_coefficient_engine import PhysicsCoefficientEngine
+from aerodynamic_optimizer.simulation_engine import (
     FluidchenSolver,
     LocalWorkspaceManager,
     SimulationEngine,
 )
-from src.aerodynamic_optimizer.physics_coefficient_engine.PhysicsCoefficientEngine import (
-    PhysicsCoefficientEngine,
-    CustomASCIIParser,
-    DragCoefficientEvaluator,
-)
-from src.aerodynamic_optimizer.weights_optimizer.cmaes_loop import CMAESOptimizer
+from aerodynamic_optimizer.weights_optimizer import CMAESOptimizer
 
 
 # ---------------------------------------------------------------------------
@@ -189,9 +187,7 @@ def orchestrator(tmp_path):
     )
     
     # 4. Initialize the Grader (Physics Coefficient Engine)
-    parser = CustomASCIIParser()
-    evaluator = DragCoefficientEvaluator()
-    physics_engine = PhysicsCoefficientEngine(parser, evaluator)
+    physics_engine = PhysicsCoefficientEngine(solver=solver)
 
     return OptimizationOrchestrator(
         study_dir=str(study_dir),
@@ -216,38 +212,30 @@ class TestOrchestratorWiring:
         assert weights.ndim == 1
         assert weights.shape[0] > 0
 
-    def test_rasterized_grid_matches_imax_jmax_plus_ghost_border(self, orchestrator, tmp_path):
-        """
-        Confirms _rasterize_polygon_to_pgm uses the real xlength/ylength/
-        imax/jmax schema rather than treating domain_bounds as raw pixel
-        dimensions.
-        """
-        out_path = tmp_path / "check_payload.pgm"
-        orchestrator._rasterize_polygon_to_pgm(PAYLOAD_COORDS, out_path)
-
-        with open(out_path) as f:
-            lines = [l.strip() for l in f if l.strip() and not l.startswith("#")]
-        nx, ny = map(int, lines[1].split())
-        assert nx == DOMAIN_BOUNDS["imax"] + 2
-        assert ny == DOMAIN_BOUNDS["jmax"] + 2
-
-    def test_rasterized_payload_lands_inside_constraint_for_geometry_engine(
-        self, orchestrator, tmp_path,
-    ):
-        """
-        Reproduces GeometryEngine's own enclosure invariant: rasterizing
-        PAYLOAD_COORDS / CONSTRAINT_COORDS with the orchestrator's real
-        scaling must place the payload centroid inside the constraint mask,
-        or GeometryEngine.__init__ would raise ValueError.
-        """
-        payload_path = tmp_path / "payload.pgm"
-        domain_path = tmp_path / "domain.pgm"
-        orchestrator._rasterize_polygon_to_pgm(PAYLOAD_COORDS, payload_path)
-        orchestrator._rasterize_polygon_to_pgm(CONSTRAINT_COORDS, domain_path)
-
-        # Should not raise.
-        engine = GeometryEngine(str(payload_path), str(domain_path), num_nodes=6)
+    def test_inmemory_grid_matches_imax_jmax_plus_ghost_border(self):
+        """Confirm GeometryEngine uses xlength/ylength/imax/jmax + 2 ghost border in memory."""
+        engine = GeometryEngine(
+            PAYLOAD_COORDS,
+            CONSTRAINT_COORDS,
+            num_nodes=6,
+            domain_bounds=DOMAIN_BOUNDS,
+        )
+        assert engine.nx == DOMAIN_BOUNDS["imax"] + 2
+        assert engine.ny == DOMAIN_BOUNDS["jmax"] + 2
         assert engine.domain_mask[engine.centroid_y, engine.centroid_x] == 1
+
+    def test_inmemory_generate_geometry_without_disk_pgm(self):
+        """Confirm generate_geometry(output_filename=None) runs purely in memory."""
+        engine = GeometryEngine(
+            PAYLOAD_COORDS,
+            CONSTRAINT_COORDS,
+            num_nodes=6,
+            domain_bounds=DOMAIN_BOUNDS,
+        )
+        mask = engine.generate_geometry(np.full(6, 5.0), output_filename=None)
+        assert mask.shape == (DOMAIN_BOUNDS["jmax"] + 2, DOMAIN_BOUNDS["imax"] + 2)
+        payload_rows, payload_cols = np.where(engine.payload_mask == 1)
+        assert np.all(mask[payload_rows, payload_cols] == 3)
 
 
 class TestEvaluateBatchCallbackMockedSolver:
@@ -345,6 +333,8 @@ class TestEvaluateBatchCallbackMockedSolver:
 
         assert best_weights is not None
         assert len(best_weights) == len(orchestrator.predictor.get_weights_vector())
+        assert not (orchestrator.study_dir / "plots" / "temp_run").exists()
+        assert (orchestrator.study_dir / "geometry" / "geometries.json").exists()
 
     def test_tui_and_timing_metrics_after_training(self, orchestrator):
         """
@@ -426,12 +416,12 @@ class TestVisualDebugPlot:
     """
 
     def test_plot_channel_with_obstacle_geometry(self, orchestrator, tmp_path):
-        payload_path = tmp_path / "payload.pgm"
-        domain_path = tmp_path / "domain.pgm"
-        orchestrator._rasterize_polygon_to_pgm(PAYLOAD_COORDS, payload_path)
-        orchestrator._rasterize_polygon_to_pgm(CONSTRAINT_COORDS, domain_path)
-
-        engine = GeometryEngine(str(payload_path), str(domain_path), num_nodes=6)
+        engine = GeometryEngine(
+            PAYLOAD_COORDS,
+            CONSTRAINT_COORDS,
+            num_nodes=6,
+            domain_bounds=DOMAIN_BOUNDS,
+        )
 
         # A hand-picked, visually interesting (non-uniform) radii profile so
         # the spline isn't just a circle -- easier to eyeball clamping

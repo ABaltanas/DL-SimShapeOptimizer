@@ -9,17 +9,20 @@ bin/
 *.o
 *.a
 *.out
+external/su2_bin/
+external/fluidchen_cpp/build/
+*.egg-info/
 
 # Data and Neural Network weights (DO NOT TRACK)
-data/DeepLearning/*
-!data/**/.gitkeep
+studies/*
+!studies/.gitkeep
+custom_geometries.json
 
 # IDEs and OS files
 .vscode/
 .idea/
 .DS_Store
 .gemini
-AGENTS.md
 simulation_results/
 
 

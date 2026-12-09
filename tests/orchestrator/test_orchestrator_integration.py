@@ -6,7 +6,7 @@ Run from the repository root:
   --mode both \
   --generations 2 \
   --popsize 2 \
-  --study-dir data/DeepLearning/weight_study_m2_test1
+  --study-dir studies/weight_study_m2_test1
 
 This uses real CMA-ES, geometry generation, Fluidchen simulations, VTK
 parsing, and drag evaluation. Keep the defaults small: one generation and
@@ -15,32 +15,31 @@ two candidates.
 import argparse
 import csv
 import shutil
-import sys
 from pathlib import Path
 
 import numpy as np
 import torch
 
-
-SCRIPT_DIR = Path(__file__).resolve().parent
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
-from src.aerodynamic_optimizer.geometry_engine.GeometryEngine import GeometryEngine
-from src.aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, RichTUIPrinter
-from src.aerodynamic_optimizer.control_parameters_predictor.ControlParametersPredictor import ControlParametersPredictor
-from src.aerodynamic_optimizer.simulation_engine.SimulationEngine import (
+from aerodynamic_optimizer.control_parameters_predictor import ControlParametersPredictor
+from aerodynamic_optimizer.geometry_engine import GeometryEngine
+from aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, RichTUIPrinter
+from aerodynamic_optimizer.paths import (
+    DEFAULT_DAT_TEMPLATE,
+    DEFAULT_WORKSPACE_DIR,
+    FLUIDCHEN_BUILD_DIR,
+    FLUIDCHEN_SOURCE_DIR,
+    PROJECT_ROOT,
+    STUDIES_DIR,
+)
+from aerodynamic_optimizer.physics_coefficient_engine import PhysicsCoefficientEngine
+from aerodynamic_optimizer.simulation_engine import (
     FluidchenSolver,
     LocalWorkspaceManager,
     SimulationEngine,
 )
-from src.aerodynamic_optimizer.physics_coefficient_engine.PhysicsCoefficientEngine import (
-    PhysicsCoefficientEngine,
-    CustomASCIIParser,
-    DragCoefficientEvaluator,
-)
-from src.aerodynamic_optimizer.weights_optimizer.cmaes_loop import CMAESOptimizer
+from aerodynamic_optimizer.weights_optimizer import CMAESOptimizer
+
+SCRIPT_DIR = Path(__file__).resolve().parent
 
 
 DOMAIN_BOUNDS = {
@@ -104,36 +103,27 @@ def parse_args():
     parser.add_argument(
         "--study-dir",
         type=Path,
-        default=PROJECT_ROOT
-        / "data"
-        / "DeepLearning"
-        / "weight_study_m2",
+        default=STUDIES_DIR / "weight_study_m2",
     )
     parser.add_argument(
         "--workspace-dir",
         type=Path,
-        default=PROJECT_ROOT / "tmp" / "run_workspaces",
+        default=DEFAULT_WORKSPACE_DIR,
     )
     parser.add_argument(
         "--dat-template",
         type=Path,
-        default=PROJECT_ROOT
-        / "data"
-        / "Fluidchen"
-        / "Example"
-        / "ChannelWithObstacle_C1"
-        / "input"
-        / "ChannelWithObstacle.dat",
+        default=DEFAULT_DAT_TEMPLATE,
     )
     parser.add_argument(
         "--fluidchen-source-dir",
         type=Path,
-        default=PROJECT_ROOT / "src" / "fluidchen_cpp",
+        default=FLUIDCHEN_SOURCE_DIR,
     )
     parser.add_argument(
         "--fluidchen-build-dir",
         type=Path,
-        default=PROJECT_ROOT / "src" / "fluidchen_cpp" / "build",
+        default=FLUIDCHEN_BUILD_DIR,
     )
     parser.add_argument(
         "--output-dir",
@@ -166,19 +156,12 @@ def predict(predictor, case, epoch):
 
 def make_geometry(orchestrator, case, radii, prefix, output_dir):
     output_dir.mkdir(parents=True, exist_ok=True)
-    payload_pgm = output_dir / f"{prefix}_payload.pgm"
-    constraint_pgm = output_dir / f"{prefix}_constraint.pgm"
     geometry_pgm = output_dir / f"{prefix}_geometry.pgm"
-
-    orchestrator._rasterize_polygon_to_pgm(case["payload"], payload_pgm)
-    orchestrator._rasterize_polygon_to_pgm(
-        case["constraint"],
-        constraint_pgm,
-    )
     engine = GeometryEngine(
-        str(payload_pgm),
-        str(constraint_pgm),
+        case["payload"],
+        case["constraint"],
         num_nodes=6,
+        domain_bounds=orchestrator.domain_bounds,
     )
     mask = engine.generate_geometry(radii, str(geometry_pgm))
     return engine, mask
@@ -416,9 +399,7 @@ def main():
     )
     
     # 4. Initialize the Grader (Physics Coefficient Engine)
-    parser = CustomASCIIParser()
-    evaluator = DragCoefficientEvaluator()
-    physics_engine = PhysicsCoefficientEngine(parser, evaluator)
+    physics_engine = PhysicsCoefficientEngine(solver=solver)
 
     orchestrator = OptimizationOrchestrator(
         study_dir=str(args.study_dir),

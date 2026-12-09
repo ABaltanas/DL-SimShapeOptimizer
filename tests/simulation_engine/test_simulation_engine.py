@@ -1,9 +1,3 @@
-import os
-import sys
-
-# Add the project root to the Python path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
-
 import hashlib
 import json
 import shutil
@@ -14,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 
 
-from src.aerodynamic_optimizer.simulation_engine import (
+from aerodynamic_optimizer.simulation_engine import (
     BaseProgressPrinter,
     BaseSimulationSolver,
     FluidchenSolver,
@@ -87,6 +81,40 @@ class MockSolver(BaseSimulationSolver):
         return workspace_dir / f"{case_name}_Output"
 
 
+class MockSU2Solver(BaseSimulationSolver):
+    """Module-level mock SU2 solver to allow pickling in ProcessPoolExecutor."""
+
+    def build_solver(self) -> bool:
+        return True
+
+    def run_simulation(self, case_file: Path) -> int:
+        (case_file.parent / "history.csv").write_text(
+            '"Iteration","CD"\n0,0.45\n1,0.35\n', encoding="utf-8"
+        )
+        return 0
+
+    def parse_domain_bounds(self, template_path: Path):
+        return {"xlength": 10.0, "ylength": 2.0, "imax": 100, "jmax": 20}
+
+    def prepare_case(self, workspace_dir: Path, template_path: Path, geometry_mask, geometry_filename: str) -> Path:
+        (workspace_dir / "mesh.su2").write_text("NDIME= 2\n", encoding="utf-8")
+        case_file = workspace_dir / "case.cfg"
+        case_file.write_text("ITER= 2\n", encoding="utf-8")
+        return case_file
+
+    def get_progress(self, workspace_dir: Path, case_file: Path) -> float:
+        return 1.0 if (workspace_dir / "history.csv").exists() else 0.0
+
+    def get_output_dir(self, workspace_dir: Path, case_file: Path) -> Path:
+        return workspace_dir
+
+    def get_case_file_pattern(self) -> str:
+        return "*.cfg"
+
+    def get_input_patterns(self):
+        return ["*.cfg", "*.su2"]
+
+
 class TestSimulationEngine(unittest.TestCase):
 
     def setUp(self):
@@ -150,7 +178,7 @@ class TestSimulationEngine(unittest.TestCase):
         dat_file.write_text("t_end 2.0\ndt_value 0.5\n")
         self.assertTrue(manager.is_out_of_sync(ws))
 
-    @patch("src.aerodynamic_optimizer.simulation_engine.SimulationEngine.print")
+    @patch("aerodynamic_optimizer.simulation_engine.simulation_engine.print")
     def test_dry_run_check_all_simulations(self, mock_print):
         """Test check_all_simulations returns status map and prints diagnostic reports."""
         ws1 = self.tmp_path / "run_1"
@@ -188,7 +216,7 @@ class TestSimulationEngine(unittest.TestCase):
         # Solver run_simulation should not have been called
         solver.run_simulation.assert_not_called()
 
-    @patch("src.aerodynamic_optimizer.simulation_engine.solvers.fluidchen_solver.subprocess.run")
+    @patch("aerodynamic_optimizer.simulation_engine.solvers.fluidchen_solver.subprocess.run")
     def test_fluidchen_solver_build_and_run(self, mock_subprocess):
         """Verify FluidchenSolver build logic and subprocess call parameters."""
         build_dir = self.tmp_path / "build"
@@ -197,8 +225,8 @@ class TestSimulationEngine(unittest.TestCase):
 
         # 1. Test build compilation execution
         mock_subprocess.return_value.returncode = 0
-        with patch("src.aerodynamic_optimizer.simulation_engine.solvers.fluidchen_solver.Path.exists") as mock_exists, \
-             patch("src.aerodynamic_optimizer.simulation_engine.solvers.fluidchen_solver.os.access") as mock_access:
+        with patch("aerodynamic_optimizer.simulation_engine.solvers.fluidchen_solver.Path.exists") as mock_exists, \
+             patch("aerodynamic_optimizer.simulation_engine.solvers.fluidchen_solver.os.access") as mock_access:
             # Mock exists checking: first returns False (no executable), second/third return True
             mock_exists.side_effect = [False, True, True]
             mock_access.return_value = True
@@ -415,6 +443,44 @@ class TestSimulationEngine(unittest.TestCase):
 
         # Test get_output_dir
         self.assertEqual(solver.get_output_dir(run_dir, case_file), run_dir)
+        self.assertEqual(solver.get_case_file_pattern(), "*.cfg")
+        self.assertTrue(solver.has_valid_output(run_dir, case_file))
+
+    def test_su2_workspace_sync_and_engine(self):
+        """Verify SimulationEngine and LocalWorkspaceManager work natively with SU2 (*.cfg + history.csv)."""
+        ws1 = self.tmp_path / "run_0"
+        ws1.mkdir()
+        (ws1 / "case.cfg").write_text("ITER= 2\n", encoding="utf-8")
+        (ws1 / "mesh.su2").write_text("NDIME= 2\n", encoding="utf-8")
+
+        solver = MockSU2Solver()
+        manager = LocalWorkspaceManager(
+            sync_filename="sync.json",
+            input_patterns=solver.get_input_patterns(),
+        )
+
+        # Out of sync initially (no history.csv)
+        self.assertTrue(manager.is_out_of_sync(ws1))
+
+        engine = SimulationEngine(
+            solver=solver,
+            workspace_manager=manager,
+            progress_printer=DummyProgressPrinter(),
+            base_path=self.tmp_path,
+            max_workers=1,
+        )
+
+        status_before = engine.check_all_simulations()
+        self.assertEqual(status_before[str(ws1)], "out_of_sync")
+
+        results = engine.run_all_simulations()
+        self.assertEqual(results[str(ws1)], "success")
+        self.assertTrue((ws1 / "history.csv").exists())
+        self.assertFalse(manager.is_out_of_sync(ws1))
+
+        # Re-run should skip synced SU2 workspace
+        results_second = engine.run_all_simulations()
+        self.assertEqual(results_second[str(ws1)], "skipped")
 
 
 if __name__ == "__main__":

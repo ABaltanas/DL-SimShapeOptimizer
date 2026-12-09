@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aerodynamic-optimizer"
+version = "0.2.0"
+description = "Zero-Shot Inverse Aerodynamic Design via Deep Neuroevolution"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "scipy",
+    "scikit-image",
+    "shapely",
+    "matplotlib",
+    "pyyaml",
+    "rich",
+    "cma",
+    "torch",
+    "torch-geometric",
+    "pillow",
+    "networkx",
+    "tqdm",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "ruff>=0.4",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+aerodynamic_optimizer = ["control_parameters_predictor/*.yaml"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+markers = [
+    "cfd: marks tests requiring real CFD solver execution",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"

@@ -1,8 +1,13 @@
+import glob
 import os
+import re
 import subprocess
 from pathlib import Path
-from typing import Dict, Union
+from typing import Dict, List, Optional, Union
 import numpy as np
+
+from aerodynamic_optimizer.contracts import FlowFrame, SimulationOutput
+from aerodynamic_optimizer.paths import FLUIDCHEN_BUILD_DIR, FLUIDCHEN_SOURCE_DIR
 from ..interfaces import BaseSimulationSolver
 
 
@@ -11,15 +16,19 @@ class FluidchenSolver(BaseSimulationSolver):
 
     Parameters
     ----------
-    build_path : Path
+    build_path : Path, optional
         Directory where Fluidchen should be compiled.
-    source_path : Path
+    source_path : Path, optional
         Directory containing Fluidchen source code.
     """
 
-    def __init__(self, build_path: Path, source_path: Path):
-        self.build_path = Path(build_path).resolve()
-        self.source_path = Path(source_path).resolve()
+    def __init__(
+        self,
+        build_path: Optional[Path] = None,
+        source_path: Optional[Path] = None,
+    ):
+        self.build_path = Path(build_path or FLUIDCHEN_BUILD_DIR).resolve()
+        self.source_path = Path(source_path or FLUIDCHEN_SOURCE_DIR).resolve()
 
     def build_solver(self) -> bool:
         """Compile Fluidchen C++ solver using CMake and make.
@@ -272,3 +281,162 @@ class FluidchenSolver(BaseSimulationSolver):
         """
         case_name = case_file.stem
         return workspace_dir / f"{case_name}_Output"
+
+    def get_case_file_pattern(self) -> str:
+        """Return glob pattern for Fluidchen case configuration files."""
+        return "*.dat"
+
+    def has_valid_output(self, workspace_dir: Path, case_file: Path) -> bool:
+        """Return True when the Fluidchen VTK output directory is non-empty."""
+        out_dir = self.get_output_dir(workspace_dir, case_file)
+        return out_dir.exists() and out_dir.is_dir() and any(out_dir.iterdir())
+
+    @staticmethod
+    def parse_vtk_file(file_path: Union[str, Path]) -> FlowFrame:
+        """Parse a plain-text ASCII VTK structured grid file into a ``FlowFrame``.
+
+        Coordinates are scaled dynamically so that the y-span equals 1.0.
+        """
+        file_str = str(file_path)
+        if not os.path.exists(file_str):
+            raise FileNotFoundError(f"VTK file not found: {file_str}")
+
+        def _token_generator(path: str):
+            with open(path, "r", encoding="utf-8") as f:
+                for line in f:
+                    for token in line.split():
+                        yield token
+
+        tokens = _token_generator(file_str)
+        nx = ny = nz = 0
+        points = None
+        cell_fields: Dict[str, np.ndarray] = {}
+        point_fields: Dict[str, np.ndarray] = {}
+        current_data_type = None
+
+        try:
+            while True:
+                token = next(tokens)
+                if token == "DIMENSIONS":
+                    nx = int(next(tokens))
+                    ny = int(next(tokens))
+                    nz = int(next(tokens))
+                elif token == "POINTS":
+                    num_points = int(next(tokens))
+                    _ = next(tokens)
+                    pts_flat = np.empty(num_points * 3, dtype=np.float64)
+                    for idx in range(num_points * 3):
+                        pts_flat[idx] = float(next(tokens))
+                    points = pts_flat.reshape((num_points, 3))
+                elif token == "CELL_DATA":
+                    _ = int(next(tokens))
+                    current_data_type = "cell"
+                elif token == "POINT_DATA":
+                    _ = int(next(tokens))
+                    current_data_type = "point"
+                elif token == "FIELD":
+                    _ = next(tokens)
+                    num_fields = int(next(tokens))
+                    for _ in range(num_fields):
+                        field_name = next(tokens)
+                        num_components = int(next(tokens))
+                        num_tuples = int(next(tokens))
+                        _ = next(tokens)
+
+                        vals = np.empty(num_tuples * num_components, dtype=np.float64)
+                        for idx in range(num_tuples * num_components):
+                            vals[idx] = float(next(tokens))
+
+                        arr = (
+                            vals.reshape((num_tuples, num_components))
+                            if num_components > 1
+                            else vals
+                        )
+                        if current_data_type == "cell":
+                            cell_fields[field_name] = arr
+                        elif current_data_type == "point":
+                            point_fields[field_name] = arr
+        except StopIteration:
+            pass
+
+        if points is None:
+            raise ValueError(
+                f"VTK file '{file_str}' does not contain valid points data."
+            )
+
+        points = points.reshape((ny, nx, 3))
+        y_span = points[:, :, 1].max() - points[:, :, 1].min()
+        if y_span > 0.0:
+            points = points / y_span
+
+        pressure = cell_fields.get("pressure")
+        if pressure is not None:
+            pressure = pressure.reshape((ny - 1, nx - 1))
+
+        geometry = cell_fields.get("geometry")
+        if geometry is not None:
+            geometry = geometry.reshape((ny - 1, nx - 1))
+
+        velocity = cell_fields.get("velocity")
+        if velocity is not None:
+            velocity = velocity.reshape((ny - 1, nx - 1, 3))
+
+        return FlowFrame(
+            points=points,
+            pressure=pressure,
+            velocity=velocity,
+            geometry=geometry,
+            source_name=Path(file_str).name,
+        )
+
+    def read_results(
+        self,
+        output_dir: Path,
+        time_slice_start: float = 0.85,
+        time_slice_end: float = 1.00,
+        last_only: bool = False,
+    ) -> SimulationOutput:
+        """Read steady-state VTK snapshots into a ``SimulationOutput`` contract."""
+        out_path = Path(output_dir)
+        if not out_path.exists():
+            raise FileNotFoundError(
+                f"Simulation output directory not found: {out_path}"
+            )
+
+        vtk_files = glob.glob(os.path.join(str(out_path), "*.vtk"))
+        if not vtk_files:
+            raise FileNotFoundError(
+                f"No VTK files found in directory: {out_path}"
+            )
+
+        def _extract_time(filename: str) -> float:
+            match = re.search(r"_(\d+\.?\d*)\.vtk$", filename)
+            return float(match.group(1)) if match else 0.0
+
+        vtk_files.sort(key=_extract_time)
+        num_items = len(vtk_files)
+        if last_only:
+            sliced_files = vtk_files[-1:]
+        else:
+            start_idx = max(0, min(int(time_slice_start * num_items), num_items - 1))
+            end_idx = max(start_idx + 1, min(int(time_slice_end * num_items), num_items))
+            sliced_files = vtk_files[start_idx:end_idx]
+
+        frames: List[FlowFrame] = []
+        diverged = False
+        for file_path in sliced_files:
+            frame = self.parse_vtk_file(file_path)
+            if (
+                frame.pressure is None
+                or np.isnan(frame.pressure).any()
+                or np.isinf(frame.pressure).any()
+            ):
+                diverged = True
+            frames.append(frame)
+
+        return SimulationOutput(
+            status="success",
+            output_dir=out_path,
+            flow_frames=frames,
+            diverged=diverged,
+        )

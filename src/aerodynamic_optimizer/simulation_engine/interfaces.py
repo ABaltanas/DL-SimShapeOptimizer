@@ -1,7 +1,9 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Dict, List, Union
+from typing import Dict, List, Optional, Union
 import numpy as np
+
+from aerodynamic_optimizer.contracts import SimulationOutput, TrainingSnapshot
 
 
 class BaseSimulationSolver(ABC):
@@ -113,6 +115,36 @@ class BaseSimulationSolver(ABC):
         Path
             Directory containing simulation output files.
         """
+        pass
+
+    def get_case_file_pattern(self) -> str:
+        """Get glob pattern used to locate the main case configuration file.
+
+        Returns
+        -------
+        str
+            Glob pattern (default ``"*.dat"``).
+        """
+        return "*.dat"
+
+    def has_valid_output(self, workspace_dir: Path, case_file: Path) -> bool:
+        """Check whether valid solver output exists for a prepared case.
+
+        Parameters
+        ----------
+        workspace_dir : Path
+            Target run directory.
+        case_file : Path
+            The main case configuration file path.
+
+        Returns
+        -------
+        bool
+            True if non-empty output artifacts exist, False otherwise.
+        """
+        out_dir = self.get_output_dir(workspace_dir, case_file)
+        return out_dir.exists() and out_dir.is_dir() and any(out_dir.iterdir())
+
     def get_input_patterns(self) -> List[str]:
         """Get input file patterns for workspace sync tracking.
 
@@ -122,6 +154,18 @@ class BaseSimulationSolver(ABC):
             List of glob patterns.
         """
         return ["*.dat", "*.pgm"]
+
+    def read_results(
+        self,
+        output_dir: Path,
+        time_slice_start: float = 0.85,
+        time_slice_end: float = 1.00,
+        last_only: bool = False,
+    ) -> SimulationOutput:
+        """Read solver-native output files into a standardized ``SimulationOutput``."""
+        raise NotImplementedError(
+            f"{self.__class__.__name__} does not implement read_results()."
+        )
 
 
 
@@ -145,7 +189,11 @@ class BaseWorkspaceManager(ABC):
         pass
 
     @abstractmethod
-    def is_out_of_sync(self, workspace_dir: Path) -> bool:
+    def is_out_of_sync(
+        self,
+        workspace_dir: Path,
+        solver: Optional[BaseSimulationSolver] = None,
+    ) -> bool:
         """Check if output files match the input files.
 
         Parameters
@@ -174,36 +222,49 @@ class BaseWorkspaceManager(ABC):
         pass
 
 
-class BaseProgressPrinter(ABC):
-    """Abstract base class for progress printers."""
+class BaseTrainingMonitor(ABC):
+    """Abstract unidirectional observer for simulation progress and training metrics."""
+
+    @abstractmethod
+    def on_sim_start(self, tasks: List[str]) -> None:
+        """Initialize progress tracking for a batch of CFD workspaces."""
+        pass
+
+    @abstractmethod
+    def on_sim_progress(self, task_id: int, progress: float, status: str) -> None:
+        """Update progress for a single CFD workspace."""
+        pass
+
+    @abstractmethod
+    def on_sim_finish(self) -> None:
+        """Finalize display after a batch of CFD runs completes."""
+        pass
+
+    def on_training_update(self, snapshot: TrainingSnapshot) -> None:
+        """Receive a read-only ``TrainingSnapshot`` from the orchestrator."""
+        return None
+
+
+class BaseProgressPrinter(BaseTrainingMonitor):
+    """Backward-compatible progress printer interface mapping to ``BaseTrainingMonitor``."""
 
     @abstractmethod
     def initialize_display(self, tasks: List[str]) -> None:
-        """Set up initial UI layout for the task keys.
-
-        Parameters
-        ----------
-        tasks : List[str]
-            Identifiers of the tasks/runs to track.
-        """
         pass
 
     @abstractmethod
     def update_progress(self, task_id: int, progress: float, status: str) -> None:
-        """Update progress value and label of a specific task.
-
-        Parameters
-        ----------
-        task_id : int
-            Indices of the task.
-        progress : float
-            Value between 0.0 and 1.0.
-        status : str
-            State text description.
-        """
         pass
 
     @abstractmethod
     def finalize_display(self) -> None:
-        """Finalize UI layout updates."""
         pass
+
+    def on_sim_start(self, tasks: List[str]) -> None:
+        self.initialize_display(tasks)
+
+    def on_sim_progress(self, task_id: int, progress: float, status: str) -> None:
+        self.update_progress(task_id, progress, status)
+
+    def on_sim_finish(self) -> None:
+        self.finalize_display()

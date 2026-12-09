@@ -1,73 +1,91 @@
+"""End-to-end real-CFD pipeline test (requires C++ Fluidchen build)."""
+
 import os
-import sys
 import shutil
+import tempfile
 import unittest
-import subprocess
 from pathlib import Path
 
-# Add the project root to the Python path
-project_root = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(project_root))
+import numpy as np
+import pytest
+
+from aerodynamic_optimizer.geometry_engine import GeometryEngine
+from aerodynamic_optimizer.paths import (
+    DEFAULT_DAT_TEMPLATE,
+    FLUIDCHEN_BUILD_DIR,
+    FLUIDCHEN_SOURCE_DIR,
+)
+from aerodynamic_optimizer.physics_coefficient_engine import PhysicsCoefficientEngine
+from aerodynamic_optimizer.simulation_engine import (
+    FluidchenSolver,
+    LocalWorkspaceManager,
+    MinimalistConsolePrinter,
+    SimulationEngine,
+)
+
 
 def execute_pipeline() -> bool:
-    """Executes the full pipeline sequentially by calling the Python scripts directly:
-    1. Cleans the tmp/run_workspaces folder.
-    2. Runs test_GeometryEngine.py via unittest.
-    3. Runs run_simulation_script.py.
-    4. Runs run_CoefEngine.py.
-    """
-    workspaces_dir = project_root / "tmp" / "run_workspaces"
-    
-    print("=== Cleaning run workspaces ===")
-    if workspaces_dir.exists():
-        try:
-            shutil.rmtree(workspaces_dir)
-        except Exception as e:
-            print(f"[WARNING] Could not clean {workspaces_dir}: {e}")
-    workspaces_dir.mkdir(parents=True, exist_ok=True)
-    try:
-        with open(workspaces_dir / ".gitkeep", "w") as f:
-            pass
-    except Exception:
-        pass
+    """Execute geometry generation, real Fluidchen CFD simulation, and drag evaluation."""
+    if not DEFAULT_DAT_TEMPLATE.exists():
+        raise FileNotFoundError(f"Missing Fluidchen template: {DEFAULT_DAT_TEMPLATE}")
 
-    python_executable = sys.executable
+    with tempfile.TemporaryDirectory(prefix="pipeline_cfd_") as tmp_dir:
+        workspaces_dir = Path(tmp_dir)
+        run_dir = workspaces_dir / "run_0"
+        run_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Geometry Engine Stage
-    print("\n=== STEP 1: Running Geometry Engine Tests ===")
-    geom_cmd = [python_executable, "-m", "unittest", "tests/geometry_engine/test_GeometryEngine.py"]
-    print(f"Executing: {' '.join(geom_cmd)}")
-    geom_res = subprocess.run(geom_cmd, cwd=str(project_root))
-    if geom_res.returncode != 0:
-        print(f"[ERROR] Geometry engine tests failed with return code {geom_res.returncode}")
-        return False
+        solver = FluidchenSolver(
+            build_path=FLUIDCHEN_BUILD_DIR,
+            source_path=FLUIDCHEN_SOURCE_DIR,
+        )
+        domain_bounds = solver.parse_domain_bounds(DEFAULT_DAT_TEMPLATE)
 
-    # 2. Simulation Engine Stage
-    print("\n=== STEP 2: Running Parallel Simulations ===")
-    sim_cmd = [python_executable, "tests/simulation_engine/run_simulation_script.py"]
-    print(f"Executing: {' '.join(sim_cmd)}")
-    sim_res = subprocess.run(sim_cmd, cwd=str(project_root))
-    if sim_res.returncode != 0:
-        print(f"[ERROR] Simulation script failed with return code {sim_res.returncode}")
-        return False
+        payload = np.array([[2.8, 0.8], [3.2, 0.8], [3.2, 1.2], [2.8, 1.2]])
+        constraint = np.array([[1.5, 0.3], [5.5, 0.3], [5.5, 1.7], [1.5, 1.7]])
+        engine = GeometryEngine(
+            payload_path=payload,
+            domain_path=constraint,
+            num_nodes=6,
+            domain_bounds=domain_bounds,
+        )
+        radii = np.full(6, 5.0)
+        engine.generate_geometry(radii, output_filename=str(run_dir / "geometry.pgm"))
 
-    # 3. Physics Coefficient Engine Stage
-    print("\n=== STEP 3: Calculating and Saving Coefficients ===")
-    coef_cmd = [python_executable, "tests/physics_coefficient_engine/tests/run_CoefEngine.py"]
-    print(f"Executing: {' '.join(coef_cmd)}")
-    coef_res = subprocess.run(coef_cmd, cwd=str(project_root))
-    if coef_res.returncode != 0:
-        print(f"[ERROR] Physics coefficient engine script failed with return code {coef_res.returncode}")
-        return False
+        case_file = solver.prepare_case(
+            workspace_dir=run_dir,
+            template_path=DEFAULT_DAT_TEMPLATE,
+            geometry_mask=engine.binary_mask,
+            geometry_filename="geometry.pgm",
+        )
 
-    print("\n=== Full Pipeline Execution Completed Successfully ===")
-    return True
+        sim_engine = SimulationEngine(
+            solver=solver,
+            workspace_manager=LocalWorkspaceManager(
+                input_patterns=solver.get_input_patterns()
+            ),
+            progress_printer=MinimalistConsolePrinter(),
+            base_path=workspaces_dir,
+            max_workers=os.cpu_count() or 2,
+        )
+        statuses = sim_engine.run_all_simulations()
+        if statuses.get(str(run_dir)) != "success":
+            return False
 
+        out_dir = solver.get_output_dir(run_dir, case_file)
+        physics = PhysicsCoefficientEngine(solver=solver)
+        cd = physics.calculate_coefficient(str(out_dir))
+        return bool(np.isfinite(cd) and cd > 0.0)
+
+
+@pytest.mark.cfd
 class TestPipeline(unittest.TestCase):
     def test_full_pipeline(self):
-        """Pipeline test executing Geometry, Simulation, and Physics stages sequentially."""
-        success = execute_pipeline()
-        self.assertTrue(success, "Pipeline execution failed at one of the stages.")
+        """Execute Geometry, Simulation, and Physics stages sequentially."""
+        self.assertTrue(
+            execute_pipeline(),
+            "Pipeline execution failed at one of the stages.",
+        )
+
 
 if __name__ == "__main__":
-    execute_pipeline()
+    unittest.main()

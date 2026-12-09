@@ -1,7 +1,9 @@
-from .SimulationEngine import (
+from .simulation_engine import (
     BaseProgressPrinter,
     BaseSimulationSolver,
+    BaseTrainingMonitor,
     BaseWorkspaceManager,
+    ConsoleMonitor,
     FluidchenSolver,
     LocalWorkspaceManager,
     MinimalistConsolePrinter,
@@ -13,7 +15,9 @@ from .SimulationEngine import (
 __all__ = [
     "BaseProgressPrinter",
     "BaseSimulationSolver",
+    "BaseTrainingMonitor",
     "BaseWorkspaceManager",
+    "ConsoleMonitor",
     "FluidchenSolver",
     "LocalWorkspaceManager",
     "MinimalistConsolePrinter",
@@ -21,5 +25,3 @@ __all__ = [
     "SU2Solver",
     "get_solver_for_study",
 ]
-
-

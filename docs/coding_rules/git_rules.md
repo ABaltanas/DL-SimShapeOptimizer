@@ -57,7 +57,7 @@ git checkout -b <category>-<short-description>
 
 ## 3. Git Submodule Management
 
-This repository contains `fluidchen_cpp` as a git submodule inside `src/fluidchen_cpp`.
+This repository contains `fluidchen_cpp` as a git submodule inside `external/fluidchen_cpp`.
 
 ### Cloned Repository Setup
 When you clone the repository for the first time, you must initialize and update the submodules:
@@ -71,17 +71,17 @@ git submodule update --init --recursive
 When you update the C++ solver, do **not** accidentally commit untracked solver folders. Ensure you only commit the intended commit hash pointer change:
 1. Update the submodule:
    ```bash
-   cd src/fluidchen_cpp
+   cd external/fluidchen_cpp
    git checkout main
    git pull origin main
    ```
 2. Commit the new reference pointer in the main repository:
    ```bash
    cd ../..
-   git add src/fluidchen_cpp
+   git add external/fluidchen_cpp
    git commit -m "chore(submodule): update fluidchen_cpp solver pointer to latest"
    ```
 
 ### Avoiding Submodule Drift
-* Never modify code inside `src/fluidchen_cpp` directly from the main repository. Always modify it in its own repository, push changes, and then update the submodule pointer in this project.
-* Do not commit local experimental states of `src/fluidchen_cpp` to the main repository.
+* Never modify code inside `external/fluidchen_cpp` directly from the main repository. Always modify it in its own repository, push changes, and then update the submodule pointer in this project.
+* Do not commit local experimental states of `external/fluidchen_cpp` to the main repository.

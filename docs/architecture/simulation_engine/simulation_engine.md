@@ -83,19 +83,23 @@ The following Python code snippet demonstrates how to configure and instantiate 
 
 ```python
 from pathlib import Path
-from src.aerodynamic_optimizer.simulation_engine import (
+from aerodynamic_optimizer.paths import FLUIDCHEN_BUILD_DIR, FLUIDCHEN_SOURCE_DIR
+from aerodynamic_optimizer.simulation_engine import (
     FluidchenSolver,
     LocalWorkspaceManager,
     MinimalistConsolePrinter,
-    SimulationEngine
+    SimulationEngine,
 )
 
 # 1. Initialize concrete strategy objects
 solver = FluidchenSolver(
-    build_path=Path("src/fluidchen_cpp/build"),
-    source_path=Path("src/fluidchen_cpp")
+    build_path=FLUIDCHEN_BUILD_DIR,
+    source_path=FLUIDCHEN_SOURCE_DIR,
 )
-workspace_manager = LocalWorkspaceManager(sync_filename="sync_status.json")
+workspace_manager = LocalWorkspaceManager(
+    sync_filename="sync_status.json",
+    input_patterns=solver.get_input_patterns(),
+)
 progress_printer = MinimalistConsolePrinter()
 
 # 2. Instantiate the orchestrating engine

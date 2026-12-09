@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import torch
 
-from src.aerodynamic_optimizer.control_parameters_predictor import (
+from aerodynamic_optimizer.control_parameters_predictor import (
     ControlParametersPredictor,
     CorrectionFactorToRadiusRangePredictor,
 )
@@ -267,7 +267,7 @@ def test_predicted_values(tmp_path: Any) -> None:
     assert "epochs" not in updated_data[0]
 
     # Test camelCase alias and kwargs spelling variants
-    radii2 = predictor_l.predictedValues(goemtryID=100)
+    radii2 = predictor_l.predictedValues(geometryID=100)
     assert np.allclose(radii2, radii)
     
     with open(json_path, "r", encoding="utf-8") as f:
@@ -275,7 +275,7 @@ def test_predicted_values(tmp_path: Any) -> None:
     assert "epochs" not in updated_data2[0]
 
     # Test passing custom parameters doesn't write to file either
-    radii3 = predictor_l.predictedValues(goemtryID=100, epoch=42)
+    radii3 = predictor_l.predictedValues(geometryID=100, epoch=42)
     assert np.allclose(radii3, radii)
     with open(json_path, "r", encoding="utf-8") as f:
         updated_data3 = json.load(f)

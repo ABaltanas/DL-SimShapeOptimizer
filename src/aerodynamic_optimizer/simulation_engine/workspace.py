@@ -2,8 +2,8 @@ import hashlib
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import List
-from .interfaces import BaseWorkspaceManager
+from typing import List, Optional
+from .interfaces import BaseSimulationSolver, BaseWorkspaceManager
 
 
 class LocalWorkspaceManager(BaseWorkspaceManager):
@@ -70,42 +70,45 @@ class LocalWorkspaceManager(BaseWorkspaceManager):
                         hasher.update(chunk)
         return hasher.hexdigest()
 
-    def is_out_of_sync(self, workspace_dir: Path) -> bool:
-        """Verify if output VTK directory contents align with current inputs.
+    def is_out_of_sync(
+        self,
+        workspace_dir: Path,
+        solver: Optional[BaseSimulationSolver] = None,
+    ) -> bool:
+        """Verify if solver output artifacts align with current inputs.
 
-        Parameters
-        ----------
-        workspace_dir : Path
-            Path to the workspace directory.
-
-        Returns
-        -------
-        bool
-            True if out of sync, False if synced.
+        When ``solver`` is provided, output validity is delegated directly to
+        ``solver.has_valid_output(workspace_dir, case_file)``.
         """
-        # Look for case configuration file (must exist)
         case_files = []
         for pattern in self.input_patterns:
-            if pattern.endswith(".dat") or pattern.endswith(".json") or pattern == "*":
+            if pattern.endswith((".dat", ".cfg", ".json")) or pattern == "*":
                 case_files.extend(workspace_dir.glob(pattern))
-        
-        # Fallback to general .dat checking if no matching files found
+
         if not case_files:
-            case_files = list(workspace_dir.glob("*.dat"))
-            
+            case_files = list(workspace_dir.glob("*.dat")) or list(
+                workspace_dir.glob("*.cfg")
+            )
+
         if not case_files:
             return True
 
-        case_file = case_files[0]
-        case_name = case_file.stem
-        output_dir = workspace_dir / f"{case_name}_Output"
-
-        # Output folder must exist and not be empty
-        if not output_dir.exists() or not output_dir.is_dir():
-            return True
-
-        if not any(output_dir.iterdir()):
-            return True
+        case_file = sorted(case_files)[0]
+        if solver is not None and hasattr(solver, "has_valid_output"):
+            valid = solver.has_valid_output(workspace_dir, case_file)
+            if isinstance(valid, bool) and not valid:
+                return True
+        elif case_file.suffix == ".cfg":
+            history_file = workspace_dir / "history.csv"
+            if not history_file.is_file() or history_file.stat().st_size == 0:
+                return True
+        else:
+            case_name = case_file.stem
+            output_dir = workspace_dir / f"{case_name}_Output"
+            if not output_dir.exists() or not output_dir.is_dir():
+                return True
+            if not any(output_dir.iterdir()):
+                return True
 
         # Check sync file status
         sync_file = workspace_dir / self.sync_filename

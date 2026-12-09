@@ -1,5 +1,5 @@
 [submodule "src/fluidchen_cpp"]
-	path = src/fluidchen_cpp
+	path = external/fluidchen_cpp
 	url = git@gitlab.lrz.de:00000000014C392F/group-f-cfd-lab.git
 	branch = ws2
 

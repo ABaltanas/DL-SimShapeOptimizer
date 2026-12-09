@@ -1,11 +1,15 @@
+import csv
 import os
 import shutil
 import urllib.request
 import zipfile
 import subprocess
 from pathlib import Path
-from typing import Dict, Union, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple, Union
 import numpy as np
+
+from aerodynamic_optimizer.contracts import SimulationOutput
+from aerodynamic_optimizer.paths import SU2_BIN_DIR
 from ..interfaces import BaseSimulationSolver
 
 class SU2Solver(BaseSimulationSolver):
@@ -17,9 +21,8 @@ class SU2Solver(BaseSimulationSolver):
         Directory where local SU2 binaries will be downloaded/stored.
     """
 
-    def __init__(self, bin_dir: Path = None):
-        self.workspace_root = Path(__file__).resolve().parents[4]
-        self.local_bin_dir = bin_dir or (self.workspace_root / "src" / "su2_bin")
+    def __init__(self, bin_dir: Optional[Path] = None):
+        self.local_bin_dir = Path(bin_dir) if bin_dir else SU2_BIN_DIR
         self.exe_name = "SU2_CFD"
         self.exe_path = None
 
@@ -189,8 +192,93 @@ class SU2Solver(BaseSimulationSolver):
         """Return the directory containing output results (e.g. history.csv)."""
         return workspace_dir
 
+    def get_case_file_pattern(self) -> str:
+        """Return glob pattern for SU2 case configuration files."""
+        return "*.cfg"
+
+    def has_valid_output(self, workspace_dir: Path, case_file: Path) -> bool:
+        """Return True when a non-empty SU2 history.csv file exists."""
+        history_file = workspace_dir / "history.csv"
+        return history_file.is_file() and history_file.stat().st_size > 0
+
     def get_input_patterns(self) -> List[str]:
         return ["*.cfg", "*.su2"]
+
+    @staticmethod
+    def parse_history_file(file_path: Union[str, Path]) -> np.ndarray:
+        """Parse iteration drag coefficient history from an SU2 ``history.csv`` file."""
+        path = Path(file_path)
+        if not path.is_file():
+            raise FileNotFoundError(f"SU2 history file not found: {file_path}")
+
+        with open(path, "r", encoding="utf-8", newline="") as f:
+            reader = csv.reader(f)
+            try:
+                raw_headers = next(reader)
+            except StopIteration as exc:
+                raise ValueError(f"SU2 history file is empty: {file_path}") from exc
+
+            headers = [h.strip().strip('"').upper() for h in raw_headers]
+            cd_idx: Optional[int] = None
+            for candidate in ("CD", "DRAG"):
+                if candidate in headers:
+                    cd_idx = headers.index(candidate)
+                    break
+
+            if cd_idx is None:
+                raise ValueError(
+                    f"Neither 'CD' nor 'DRAG' column found in {file_path}. "
+                    f"Available columns: {headers}"
+                )
+
+            cd_values: List[float] = []
+            for row in reader:
+                if not row or len(row) <= cd_idx:
+                    continue
+                val_str = row[cd_idx].strip()
+                if not val_str:
+                    continue
+                cd_values.append(float(val_str))
+
+        if not cd_values:
+            raise ValueError(f"No data rows found in SU2 history file: {file_path}")
+
+        return np.asarray(cd_values, dtype=np.float64)
+
+    def read_results(
+        self,
+        output_dir: Path,
+        time_slice_start: float = 0.85,
+        time_slice_end: float = 1.00,
+        last_only: bool = False,
+    ) -> SimulationOutput:
+        """Read SU2 ``history.csv`` steady-state Cd tail into ``SimulationOutput``."""
+        out_path = Path(output_dir)
+        if not out_path.exists():
+            raise FileNotFoundError(
+                f"Simulation output directory not found: {out_path}"
+            )
+
+        cd_history = self.parse_history_file(out_path / "history.csv")
+        num_items = len(cd_history)
+        if last_only:
+            sliced_cd = cd_history[-1:]
+        else:
+            start_idx = max(0, min(int(time_slice_start * num_items), num_items - 1))
+            end_idx = max(start_idx + 1, min(int(time_slice_end * num_items), num_items))
+            sliced_cd = cd_history[start_idx:end_idx]
+
+        diverged = bool(
+            len(sliced_cd) == 0
+            or np.isnan(sliced_cd).any()
+            or np.isinf(sliced_cd).any()
+        )
+        return SimulationOutput(
+            status="success",
+            output_dir=out_path,
+            cd_series=sliced_cd,
+            diverged=diverged,
+        )
 
 
     def _download_and_extract_su2(self):
