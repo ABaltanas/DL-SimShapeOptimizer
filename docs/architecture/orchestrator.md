@@ -80,7 +80,7 @@ The CLI script at the project root.
   * Loads configurations and initializes logging.
   * Instantiates the orchestrator and triggers the correct mode execution.
 
-### ⚙️ `src/aerodynamic_optimizer/orchestrator.py`
+### ⚙️ `src/orchestrator/orchestrator.py`
 Contains the `OptimizationOrchestrator` class which acts as the central execution engine.
 * **Duties**:
   * Coordinates GNN model instantiation and weight loading.
@@ -110,7 +110,7 @@ classDiagram
     }
 ```
 
-### 🧠 `ControlParametersPredictor` (`src/aerodynamic_optimizer/control_parameters_predictor/`)
+### 🧠 `ControlParametersPredictor` (`src/control_parameters_predictor/`)
 The GNN/MLP model implementation.
 * **Role**:
   * Receives payload polygons as inputs.

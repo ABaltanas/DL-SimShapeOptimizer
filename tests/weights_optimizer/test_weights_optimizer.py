@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from aerodynamic_optimizer.weights_optimizer.cmaes_loop import CMAESOptimizer
+from src.weights_optimizer.cmaes_loop import CMAESOptimizer
 
 
 def mock_orchestrator_evaluation(population: list[np.ndarray]) -> list[float]:

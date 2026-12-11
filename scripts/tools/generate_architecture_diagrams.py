@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Polygon, Rectangle
 from matplotlib.animation import FuncAnimation, PillowWriter
 
-from aerodynamic_optimizer.paths import PROJECT_ROOT
+from src.paths import PROJECT_ROOT
 
 # Ensure the output directory exists
 OUTPUT_DIR = str(

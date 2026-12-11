@@ -7,8 +7,8 @@ from typing import Dict
 
 import numpy as np
 
-from aerodynamic_optimizer.geometry_engine import GeometryEngine
-from aerodynamic_optimizer.paths import PROJECT_ROOT
+from src.geometry_engine import GeometryEngine
+from src.paths import PROJECT_ROOT
 
 
 def print_ascii_geometry(

@@ -6,8 +6,8 @@ import json
 import os
 import sys
 
-from aerodynamic_optimizer.paths import DEFAULT_CUSTOM_GEOMETRIES_PATH
-from aerodynamic_optimizer.visualization import GeometryEditor, GeometryVisualizer
+from src.paths import DEFAULT_CUSTOM_GEOMETRIES_PATH
+from src.visualization import GeometryEditor, GeometryVisualizer
 
 
 def _parse_boundary_coords(raw: str):

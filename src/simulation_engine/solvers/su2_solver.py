@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple, Union
 import numpy as np
 
-from aerodynamic_optimizer.contracts import SimulationOutput
-from aerodynamic_optimizer.paths import SU2_BIN_DIR
+from src.contracts import SimulationOutput
+from src.paths import SU2_BIN_DIR
 from ..interfaces import BaseSimulationSolver
 
 class SU2Solver(BaseSimulationSolver):

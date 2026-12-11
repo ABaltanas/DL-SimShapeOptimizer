@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 EXTERNAL_DIR = PROJECT_ROOT / "external"
 FLUIDCHEN_SOURCE_DIR = EXTERNAL_DIR / "fluidchen_cpp"
 FLUIDCHEN_BUILD_DIR = FLUIDCHEN_SOURCE_DIR / "build"

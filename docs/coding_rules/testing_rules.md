@@ -63,9 +63,9 @@ Since calling the C++ solver is computationally expensive, use Python's `unittes
 ```python
 from unittest.mock import patch
 import pytest
-from src.aerodynamic_optimizer.orchestrator import run_solver_simulation
+from src.orchestrator import run_solver_simulation
 
-@patch("src.aerodynamic_optimizer.orchestrator.subprocess.run")
+@patch("src.orchestrator.subprocess.run")
 def test_solver_interaction_doesnt_run_binary(mock_subprocess):
     # Setup mock subprocess output
     mock_subprocess.return_value.returncode = 0

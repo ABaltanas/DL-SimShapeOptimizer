@@ -1,8 +1,8 @@
 # Package Class Diagram
 
-Acyclic, contract-driven UML class diagram for the refactored `aerodynamic_optimizer` package.
+Acyclic, contract-driven UML class diagram for the refactored `src` package.
 
-> **Shared Data Contracts (`aerodynamic_optimizer/contracts.py`):**
+> **Shared Data Contracts (`src/contracts.py`):**
 > Pure `@dataclass` transfer objects shared across module boundaries: `DomainBounds`, `DesignCase`, `GeometryResult`, `FlowFrame`, `SimulationOutput`, and `TrainingSnapshot`.
 
 ```mermaid

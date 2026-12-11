@@ -2,7 +2,7 @@
 
 ## 1. High-Level Overview
 
-* **Module Name:** `src/aerodynamic_optimizer/control_parameters_predictor/CorrectionFactorToRadiusRangePredictor.py`
+* **Module Name:** `src/control_parameters_predictor/correction_factor_predictor.py`
 * **Primary Responsibility:** Acts as a mathematically constrained "shape generator." Instead of predicting raw, unconstrained radii values (which frequently fall outside boundaries and cause flat optimizer feedback landscapes), it predicts a normalized **Correction Factor ($f \in [0, 1]$)** for each control node. The factor is then mapped to the active range between the payload boundary ($r_{min}$) and the constraint volume boundary ($r_{max}$) along that node's angle.
 * **Execution Environment:** Python (PyTorch).
 
@@ -169,13 +169,13 @@ architecture:
 ## 10. Code Example: GNN Inference Flow
 
 ```python
-from src.aerodynamic_optimizer.control_parameters_predictor.CorrectionFactorToRadiusRangePredictor import CorrectionFactorToRadiusRangePredictor
+from src.control_parameters_predictor import CorrectionFactorToRadiusRangePredictor
 
 # Initialize Predictor
 predictor = CorrectionFactorToRadiusRangePredictor(
     weights_path="studies/weight_study_1",
     mode="learning",
-    config_path="src/aerodynamic_optimizer/control_parameters_predictor/config.yaml"
+    config_path="src/control_parameters_predictor/config.yaml"
 )
 
 # Run Inference

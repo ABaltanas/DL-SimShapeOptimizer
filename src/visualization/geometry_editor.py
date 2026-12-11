@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Polygon
 from matplotlib.widgets import Button, RadioButtons, RectangleSelector
 
-from aerodynamic_optimizer.paths import DEFAULT_CUSTOM_GEOMETRIES_PATH
+from src.paths import DEFAULT_CUSTOM_GEOMETRIES_PATH
 
 
 class GeometryEditor:

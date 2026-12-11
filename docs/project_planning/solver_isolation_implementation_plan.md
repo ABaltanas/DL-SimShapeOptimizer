@@ -185,9 +185,9 @@ Currently, the geometry pipeline is fragmented and coupled:
 
 ## 4. Verification & Verification Tests
 
-To verify the refactoring, we will adapt **[tests/simulation_engine/test_simulation_engine.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/tests/simulation_engine/test_simulation_engine.py)**:
+To verify the refactoring, we will adapt **[tests/simulation_engine/test_simulation_engine.py](../../tests/simulation_engine/test_simulation_engine.py)**:
 1. Implement the new interface methods in `MockSolver`.
-2. Update mock patch targets to point to the correct locations inside the decoupled files (e.g. `src/aerodynamic_optimizer/simulation_engine/solvers/fluidchen_solver.py` instead of the monolithic `SimulationEngine.py`).
+2. Update mock patch targets to point to the correct locations inside the decoupled files (e.g. `src/simulation_engine/solvers/fluidchen_solver.py` instead of the monolithic `SimulationEngine.py`).
 3. Execute the full test suite using `venv/bin/python -m unittest discover tests` to verify integration safety.
 
 ---
@@ -197,23 +197,23 @@ To verify the refactoring, we will adapt **[tests/simulation_engine/test_simulat
 The following files in the project codebase will be modified during the refactoring process:
 
 ### 5.1. Refactoring Core Engine & Interfaces
-* **[src/aerodynamic_optimizer/simulation_engine/SimulationEngine.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/src/aerodynamic_optimizer/simulation_engine/SimulationEngine.py)**: Refactor to be solver-agnostic, and re-export classes from submodules for compatibility.
-* **[src/aerodynamic_optimizer/simulation_engine/\_\_init\_\_.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/src/aerodynamic_optimizer/simulation_engine/__init__.py)**: Export submodules and `get_solver`.
+* **[src/simulation_engine/simulation_engine.py](../../src/simulation_engine/simulation_engine.py)**: Refactor to be solver-agnostic, and re-export classes from submodules for compatibility.
+* **[src/simulation_engine/\_\_init\_\_.py](../../src/simulation_engine/__init__.py)**: Export submodules and `get_solver`.
 
 ### 5.2. Refactoring Component Dependencies
-* **[src/aerodynamic_optimizer/geometry_engine/GeometryEngine.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/src/aerodynamic_optimizer/geometry_engine/GeometryEngine.py)**: Remove Fluidchen-specific PGM boundary painting codes, returning a generic binary numpy array instead.
-* **[src/aerodynamic_optimizer/orchestrator.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/src/aerodynamic_optimizer/orchestrator.py)**: Remove hardcoded `fluidchen.dat` writing and output stem, calling the active solver wrapper's `prepare_case`, `get_output_dir`, and `parse_domain_bounds` methods instead.
-* **[src/aerodynamic_optimizer/control_parameters_predictor/CorrectionFactorToRadiusRangePredictor.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/src/aerodynamic_optimizer/control_parameters_predictor/CorrectionFactorToRadiusRangePredictor.py)**: Remove direct parsing of Fluidchen `.dat` files, receiving bounds inside the constructor or method parameters instead.
-* **[src/aerodynamic_optimizer/simulation_engine/workspace.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/src/aerodynamic_optimizer/simulation_engine/workspace.py)**: Generalize the `compute_inputs_hash` method to scan all input files (or those declared by the active solver) rather than hardcoding `.dat` and `.pgm` file extensions.
+* **[src/geometry_engine/geometry_engine.py](../../src/geometry_engine/geometry_engine.py)**: Remove Fluidchen-specific PGM boundary painting codes, returning a generic binary numpy array instead.
+* **[src/orchestrator/orchestrator.py](../../src/orchestrator/orchestrator.py)**: Remove hardcoded `fluidchen.dat` writing and output stem, calling the active solver wrapper's `prepare_case`, `get_output_dir`, and `parse_domain_bounds` methods instead.
+* **[src/control_parameters_predictor/correction_factor_predictor.py](../../src/control_parameters_predictor/correction_factor_predictor.py)**: Remove direct parsing of Fluidchen `.dat` files, receiving bounds inside the constructor or method parameters instead.
+* **[src/simulation_engine/workspace.py](../../src/simulation_engine/workspace.py)**: Generalize the `compute_inputs_hash` method to scan all input files (or those declared by the active solver) rather than hardcoding `.dat` and `.pgm` file extensions.
 
 ### 5.3. Entrypoint Scripts (Injecting Solvers)
-* **[scripts/train.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/scripts/train.py)**
-* **[scripts/run_training.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/scripts/run_training.py)**
-* **[scripts/run_inference.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/scripts/run_inference.py)**
-* **[scripts/run_inference_combined.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/scripts/run_inference_combined.py)**
-* **[scripts/run_scale_study.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/scripts/run_scale_study.py)**
-* **[scripts/run_factor_scale_study.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/scripts/run_factor_scale_study.py)**
-* **[scripts/run_factor_scale_study_constant_area.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/scripts/run_factor_scale_study_constant_area.py)**
+* **[scripts/train.py](../../scripts/train.py)**
+* `scripts/run_training.py` (consolidated into `scripts/train.py`)
+* `scripts/run_inference.py` (consolidated into `scripts/infer.py`)
+* `scripts/run_inference_combined.py` (consolidated into `scripts/infer.py`)
+* **[scripts/studies/run_scale_study.py](../../scripts/studies/run_scale_study.py)**
+* `scripts/run_factor_scale_study.py` (consolidated into `scripts/studies/run_scale_study.py`)
+* `scripts/run_factor_scale_study_constant_area.py` (consolidated into `scripts/studies/run_scale_study.py`)
 
 ### 5.4. Testing Framework
-* **[tests/simulation_engine/test_simulation_engine.py](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/tests/simulation_engine/test_simulation_engine.py)**: Implement `MockSolver` methods and update patch targets.
+* **[tests/simulation_engine/test_simulation_engine.py](../../tests/simulation_engine/test_simulation_engine.py)**: Implement `MockSolver` methods and update patch targets.

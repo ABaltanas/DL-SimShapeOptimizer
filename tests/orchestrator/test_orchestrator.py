@@ -20,16 +20,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from aerodynamic_optimizer.control_parameters_predictor import ControlParametersPredictor
-from aerodynamic_optimizer.geometry_engine import GeometryEngine
-from aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, RichTUIPrinter
-from aerodynamic_optimizer.physics_coefficient_engine import PhysicsCoefficientEngine
-from aerodynamic_optimizer.simulation_engine import (
+from src.control_parameters_predictor import ControlParametersPredictor
+from src.geometry_engine import GeometryEngine
+from src.orchestrator import OptimizationOrchestrator, RichTUIPrinter
+from src.physics_coefficient_engine import PhysicsCoefficientEngine
+from src.simulation_engine import (
     FluidchenSolver,
     LocalWorkspaceManager,
     SimulationEngine,
 )
-from aerodynamic_optimizer.weights_optimizer import CMAESOptimizer
+from src.weights_optimizer import CMAESOptimizer
 
 
 # ---------------------------------------------------------------------------

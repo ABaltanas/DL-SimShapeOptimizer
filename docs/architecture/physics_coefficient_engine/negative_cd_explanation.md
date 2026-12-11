@@ -1,6 +1,6 @@
 # Negative Drag Coefficient ($C_d$) Sign-Integration Analysis
 
-This document explains why earlier pressure-integration logic produced negative drag coefficients ($C_d$) under strong suction / high channel blockage, why taking `abs(Fx)` on a sign-bugged sum is physically invalid, and how the sign-consistent integration in [physics_coefficient_engine.py](../../../src/aerodynamic_optimizer/physics_coefficient_engine/physics_coefficient_engine.py) resolves the issue.
+This document explains why earlier pressure-integration logic produced negative drag coefficients ($C_d$) under strong suction / high channel blockage, why taking `abs(Fx)` on a sign-bugged sum is physically invalid, and how the sign-consistent integration in [physics_coefficient_engine.py](../../../src/physics_coefficient_engine/physics_coefficient_engine.py) resolves the issue.
 
 ---
 
@@ -44,7 +44,7 @@ High-blockage candidate fairings constrict the tunnel cross-section, acceleratin
 
 ## 5. Correct Sign-Consistent Integration
 
-Implemented in [`DragCoefficientEvaluator._extract_boundary_drag`](../../../src/aerodynamic_optimizer/physics_coefficient_engine/physics_coefficient_engine.py):
+Implemented in [`DragCoefficientEvaluator._extract_boundary_drag`](../../../src/physics_coefficient_engine/physics_coefficient_engine.py):
 
 ```python
 def _extract_boundary_drag(

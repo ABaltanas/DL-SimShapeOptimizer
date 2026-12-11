@@ -8,7 +8,7 @@ import numpy as np
 from scipy.ndimage import binary_dilation
 from skimage.draw import polygon
 
-from aerodynamic_optimizer.contracts import DomainBounds, GeometryResult
+from src.contracts import DomainBounds, GeometryResult
 
 
 class GeometryEngine:

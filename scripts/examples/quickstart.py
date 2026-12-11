@@ -26,25 +26,25 @@ from unittest.mock import patch
 import numpy as np
 import yaml
 
-from aerodynamic_optimizer.control_parameters_predictor import (
+from src.control_parameters_predictor import (
     CorrectionFactorToRadiusRangePredictor,
 )
-from aerodynamic_optimizer.orchestrator import OptimizationOrchestrator
-from aerodynamic_optimizer.paths import (
+from src.orchestrator import OptimizationOrchestrator
+from src.paths import (
     DEFAULT_DAT_TEMPLATE,
     FLUIDCHEN_BUILD_DIR,
     FLUIDCHEN_SOURCE_DIR,
     PROJECT_ROOT,
     STUDIES_DIR,
 )
-from aerodynamic_optimizer.physics_coefficient_engine import PhysicsCoefficientEngine
-from aerodynamic_optimizer.simulation_engine import (
+from src.physics_coefficient_engine import PhysicsCoefficientEngine
+from src.simulation_engine import (
     ConsoleMonitor,
     FluidchenSolver,
     LocalWorkspaceManager,
     SimulationEngine,
 )
-from aerodynamic_optimizer.weights_optimizer import CMAESOptimizer
+from src.weights_optimizer import CMAESOptimizer
 
 # ---------------------------------------------------------------------------
 # 1. Hardcoded Geometry Inputs (physical units in metres)

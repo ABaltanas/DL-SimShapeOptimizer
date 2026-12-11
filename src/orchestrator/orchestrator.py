@@ -10,21 +10,21 @@ from typing import Dict, List, Optional, Tuple, Union
 import numpy as np
 import torch
 
-from aerodynamic_optimizer.contracts import (
+from src.contracts import (
     DomainBounds,
     GeometryResult,
     TrainingSnapshot,
 )
-from aerodynamic_optimizer.geometry_engine import GeometryEngine
-from aerodynamic_optimizer.paths import DEFAULT_DAT_TEMPLATE
-from aerodynamic_optimizer.physics_coefficient_engine import PhysicsCoefficientEngine
-from aerodynamic_optimizer.simulation_engine import (
+from src.geometry_engine import GeometryEngine
+from src.paths import DEFAULT_DAT_TEMPLATE
+from src.physics_coefficient_engine import PhysicsCoefficientEngine
+from src.simulation_engine import (
     BaseTrainingMonitor,
     ConsoleMonitor,
     LocalWorkspaceManager,
     SimulationEngine,
 )
-from aerodynamic_optimizer.weights_optimizer import CMAESOptimizer
+from src.weights_optimizer import CMAESOptimizer
 
 from .history_logger import log_geometry_prediction
 from .plotting import plot_geometry_case, plot_results_evolution

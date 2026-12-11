@@ -8,7 +8,7 @@ import torch
 import torch_geometric.nn as pyg_nn
 from torch.nn.utils import parameters_to_vector, vector_to_parameters
 
-from aerodynamic_optimizer.paths import STUDIES_DIR
+from src.paths import STUDIES_DIR
 
 # Default architecture layout fallback
 DEFAULT_CONFIG: Dict[str, Any] = {

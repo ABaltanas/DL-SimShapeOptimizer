@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import torch
 
-from aerodynamic_optimizer.control_parameters_predictor import (
+from src.control_parameters_predictor import (
     ControlParametersPredictor,
     CorrectionFactorToRadiusRangePredictor,
 )

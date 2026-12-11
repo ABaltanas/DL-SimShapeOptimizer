@@ -6,7 +6,7 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 import torch
 
-from aerodynamic_optimizer.geometry_engine import GeometryEngine
+from src.geometry_engine import GeometryEngine
 
 from .predictor import ControlParametersPredictor
 

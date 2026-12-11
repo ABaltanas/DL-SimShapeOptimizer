@@ -1,6 +1,6 @@
 # Development Plan: Physics Coefficient Engine
 
-This document outlines the development plan for the [PhysicsCoefficientEngine](../../../src/aerodynamic_optimizer/physics_coefficient_engine/PhysicsCoefficientEngine.py) class, which processes computational fluid dynamics (CFD) results to compute the aerodynamic drag coefficient ($C_d$) used as a fitness score.
+This document outlines the development plan for the [PhysicsCoefficientEngine](../../../src/physics_coefficient_engine/physics_coefficient_engine.py) class, which processes computational fluid dynamics (CFD) results to compute the aerodynamic drag coefficient ($C_d$) used as a fitness score.
 
 The plan is designed in accordance with the technical specification in [physics-coeff-engine.md](../../architecture/physics_coefficient_engine/physics-coeff-engine.md) and the high-level roadmap in [Project_Planning_Report.md](../Project_Planning_Report.md).
 

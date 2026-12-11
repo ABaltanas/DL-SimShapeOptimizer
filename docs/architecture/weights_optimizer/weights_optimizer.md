@@ -3,7 +3,7 @@
 
 ## 1. High-Level Overview
 
-* **Module Name:** `src/aerodynamic_optimizer/weights_optimizer/`
+* **Module Name:** `src/weights_optimizer/`
 * **Primary Responsibility:** Bridges the PyTorch neural network with the derivative-free CMA-ES algorithm. It acts as the master loop: extracting the network's weights, managing the generation of mutated weight populations, coordinating their evaluation through the CFD pipeline, and updating the covariance matrix to iteratively evolve better neural weights.
 * **Execution Environment:** Python.
 

@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Union
 import numpy as np
 
-from aerodynamic_optimizer.contracts import FlowFrame, SimulationOutput
-from aerodynamic_optimizer.paths import FLUIDCHEN_BUILD_DIR, FLUIDCHEN_SOURCE_DIR
+from src.contracts import FlowFrame, SimulationOutput
+from src.paths import FLUIDCHEN_BUILD_DIR, FLUIDCHEN_SOURCE_DIR
 from ..interfaces import BaseSimulationSolver
 
 

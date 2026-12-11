@@ -2,7 +2,7 @@
 
 ## 1. High-Level Overview
 
-* **Module Name:** `src/aerodynamic_optimizer/physics_coefficient_engine/PhysicsCoefficientEngine.py`
+* **Module Name:** `src/physics_coefficient_engine/physics_coefficient_engine.py`
 
 * **Primary Responsibility:** Acts as the post-processing engine that converts raw, transient computational fluid dynamics (CFD) fields into a single scalar fitness value ($C_d$). It parses a sequential batch of VTK output files representing the fluid state, isolates the final 15% window (default: $0.85 \times N$ to $N$) to target steady-state conditions, extracts the pressure fields around solid boundaries, integrates the surface forces to compute total horizontal drag, and performs a temporal average over the stable window to output a reliable coefficient for the optimizer.
 
@@ -107,5 +107,5 @@ The module's correctness is validated dynamically by `tests/physics_coefficient_
 ## 7. System Outputs
 
 * **Output Data Type:** Python Float (64-bit precision scalar value).
-* **Target Hand-off Interface:** Handed over directly as an in-memory variable return statement to `src/aerodynamic_optimizer/orchestrator.py`.
+* **Target Hand-off Interface:** Handed over directly as an in-memory variable return statement to `src/orchestrator/orchestrator.py`.
 * **Downstream Usage:** Utilized as the fitness score to guide CMA-ES optimizer weights during optimization runs.

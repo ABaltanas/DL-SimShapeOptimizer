@@ -8,7 +8,7 @@ Thanks to the recent **CFD Solver Isolation Refactor**, the core architecture is
 
 ## 🛠️ Step-by-Step Integration & Execution Flow
 
-To add the SU2 solver, we only need to add `SU2Solver` under [solvers/](file:///home/arturobaltanas/University/CFD_lab/Project_Optimizer/cfd-project-groupf/src/aerodynamic_optimizer/simulation_engine/solvers/) implementing `BaseSimulationSolver`.
+To add the SU2 solver, we only need to add `SU2Solver` under [solvers/](../../src/simulation_engine/solvers/) implementing `BaseSimulationSolver`.
 
 ```mermaid
 graph TD

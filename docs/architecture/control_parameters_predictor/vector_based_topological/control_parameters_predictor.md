@@ -2,7 +2,7 @@
 
 ## 1. High-Level Overview
 
-* **Module Name:** `src/aerodynamic_optimizer/control_parameters_predictor/ControlParametersPredictor.py`
+* **Module Name:** `src/control_parameters_predictor/predictor.py`
 * **Primary Responsibility:** Acts as the mathematical "shape factory" prior to rasterization. It receives the continuous spatial coordinates of the payload, the constraint volume, and the wind tunnel boundaries represented as a **12-node Heterogeneous Graph**. It processes these spatial relationships to "understand" the physical limits and outputs 6 radial parameters that will define the aerodynamic fairing.
 * **Execution Environment:** Python (PyTorch).
 
@@ -336,7 +336,7 @@ The predictor class supports two operational modes passed during initialization 
 ## 10. Model Architecture Definition (YAML Configuration)
 
 ### Recommendation: Hybrid YAML Configuration
-For defining the GNN+MLP structural architecture, we recommend utilizing a **YAML configuration file** (e.g., `src/aerodynamic_optimizer/control_parameters_predictor/config.yaml`), combined with **dynamic constructor keyword arguments (`**kwargs`)** for overriding config values programmatically (e.g., for sweeps or tests).
+For defining the GNN+MLP structural architecture, we recommend utilizing a **YAML configuration file** (e.g., `src/control_parameters_predictor/config.yaml`), combined with **dynamic constructor keyword arguments (`**kwargs`)** for overriding config values programmatically (e.g., for sweeps or tests).
 
 #### Why this approach is preferred over constructor arguments alone:
 1. **Decoupling and Maintainability:** Keeps the architecture design separated from the logic code, preventing the class constructor signature from bloating with GNN/MLP hyperparameters.
@@ -372,7 +372,7 @@ The following python snippet demonstrates how the orchestrator/CLI uses the pred
 import numpy as np
 import torch
 
-from src.aerodynamic_optimizer.control_parameters_predictor import (
+from src.control_parameters_predictor import (
     ControlParametersPredictor,
 )
 
@@ -398,7 +398,7 @@ def run_evaluation_step() -> None:
 
     # 2. Instantiate the predictor class in learning mode
     config_file: str = (
-        "src/aerodynamic_optimizer/control_parameters_predictor/config.yaml"
+        "src/control_parameters_predictor/config.yaml"
     )
     predictor = ControlParametersPredictor(
         weights_path="studies/weight_study_1",

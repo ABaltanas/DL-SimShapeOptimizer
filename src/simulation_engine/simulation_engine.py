@@ -3,7 +3,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Dict, List, Optional, Union
 
-from aerodynamic_optimizer.paths import FLUIDCHEN_BUILD_DIR, FLUIDCHEN_SOURCE_DIR
+from src.paths import FLUIDCHEN_BUILD_DIR, FLUIDCHEN_SOURCE_DIR
 
 # Re-expose classes for backward compatibility
 from .interfaces import (

@@ -16,7 +16,7 @@ Run with:
     python -m pytest tests/geometry_engine/test_geometry_engine.py -v
 """
 
-from aerodynamic_optimizer.geometry_engine import GeometryEngine
+from src.geometry_engine import GeometryEngine
 
 class TestGeometryEngineNodes(unittest.TestCase):
     @classmethod

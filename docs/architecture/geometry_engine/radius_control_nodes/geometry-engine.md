@@ -3,7 +3,7 @@
 
 ## 1. High-Level Overview
 
-* **Module Name:** `src/aerodynamic_optimizer/geometry_engine/GeometryEngine.py`
+* **Module Name:** `src/geometry_engine/geometry_engine.py`
 * **Primary Responsibility:** Step between the Neural Network and the CFD solver. It receives the payload volume, the Constraint Volume, and a 1D array of radial predictions from the GNN (currently 6, but the engine supports any `num_nodes` count via equidistant angle generation). It converts these polar parameters into Cartesian coordinates, interpolates a closed Cardinal spline, rasterizes the geometry into a binary grid, and strictly enforces the payload inclusion constraint.
 * **Execution Environment:** Python.
 

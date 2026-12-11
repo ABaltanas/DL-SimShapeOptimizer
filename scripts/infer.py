@@ -8,8 +8,8 @@ from typing import Optional
 
 import numpy as np
 
-from aerodynamic_optimizer.paths import STUDIES_DIR
-from aerodynamic_optimizer.visualization import (
+from src.paths import STUDIES_DIR
+from src.visualization import (
     GeometryEditor,
     extract_boundary_coords,
     parse_input_value,

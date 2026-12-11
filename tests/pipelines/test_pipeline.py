@@ -9,14 +9,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from aerodynamic_optimizer.geometry_engine import GeometryEngine
-from aerodynamic_optimizer.paths import (
+from src.geometry_engine import GeometryEngine
+from src.paths import (
     DEFAULT_DAT_TEMPLATE,
     FLUIDCHEN_BUILD_DIR,
     FLUIDCHEN_SOURCE_DIR,
 )
-from aerodynamic_optimizer.physics_coefficient_engine import PhysicsCoefficientEngine
-from aerodynamic_optimizer.simulation_engine import (
+from src.physics_coefficient_engine import PhysicsCoefficientEngine
+from src.simulation_engine import (
     FluidchenSolver,
     LocalWorkspaceManager,
     MinimalistConsolePrinter,

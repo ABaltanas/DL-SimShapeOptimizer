@@ -4,7 +4,7 @@
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10--3.12-3776AB?logo=python&logoColor=white" alt="Python" /></a>
   <a href="https://pytorch.org/"><img src="https://img.shields.io/badge/PyTorch-2.0%2B%20%7C%20PyG-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch" /></a>
   <a href="docs/architecture/UMLdiagrams/class_diagram.md"><img src="https://img.shields.io/badge/Design-Contracts%20%2B%20DI-0F766E" alt="Architecture" /></a>
-  <a href="src/aerodynamic_optimizer/simulation_engine/solvers/"><img src="https://img.shields.io/badge/CFD-Fluidchen%20%7C%20SU2-1D4ED8" alt="CFD Solvers" /></a>
+  <a href="src/simulation_engine/solvers/"><img src="https://img.shields.io/badge/CFD-Fluidchen%20%7C%20SU2-1D4ED8" alt="CFD Solvers" /></a>
   <a href="https://www.tum.de/"><img src="https://img.shields.io/badge/TUM-CFD%20Lab-3070B3" alt="TUM" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
 </p>
@@ -146,7 +146,7 @@ The framework works in two phases: first you **train** the network once, then yo
 
 ### Building blocks
 
-Each part of the pipeline is an independent block that is **passed in from the outside** (Dependency Injection). The blocks only talk to each other through simple shared data objects defined in [`contracts.py`](src/aerodynamic_optimizer/contracts.py) (`DomainBounds`, `DesignCase`, `GeometryResult`, `FlowFrame`, `SimulationOutput`, `TrainingSnapshot`). This means you can replace one block without touching the others.
+Each part of the pipeline is an independent block that is **passed in from the outside** (Dependency Injection). The blocks only talk to each other through simple shared data objects defined in [`contracts.py`](src/contracts.py) (`DomainBounds`, `DesignCase`, `GeometryResult`, `FlowFrame`, `SimulationOutput`, `TrainingSnapshot`). This means you can replace one block without touching the others.
 
 `OptimizationOrchestrator` connects **6 blocks**:
 
@@ -167,19 +167,19 @@ Want to try something new? Write a class that follows the same interface (for ex
 from pathlib import Path
 import numpy as np
 
-from aerodynamic_optimizer.control_parameters_predictor import (
+from src.control_parameters_predictor import (
     CorrectionFactorToRadiusRangePredictor,
 )
-from aerodynamic_optimizer.geometry_engine import GeometryEngine
-from aerodynamic_optimizer.orchestrator import OptimizationOrchestrator
-from aerodynamic_optimizer.physics_coefficient_engine import PhysicsCoefficientEngine
-from aerodynamic_optimizer.simulation_engine import (
+from src.geometry_engine import GeometryEngine
+from src.orchestrator import OptimizationOrchestrator
+from src.physics_coefficient_engine import PhysicsCoefficientEngine
+from src.simulation_engine import (
     ConsoleMonitor,
     FluidchenSolver,
     LocalWorkspaceManager,
     SimulationEngine,
 )
-from aerodynamic_optimizer.weights_optimizer import CMAESOptimizer
+from src.weights_optimizer import CMAESOptimizer
 
 study_dir = Path("studies/demo")
 solver = FluidchenSolver()
@@ -277,7 +277,7 @@ Additional utilities under `scripts/`:
 ## Repository Structure
 
 ```text
-├── src/aerodynamic_optimizer/
+├── src/
 │   ├── contracts.py                     # Typed dataclass contracts (DomainBounds, GeometryResult, SimulationOutput, TrainingSnapshot)
 │   ├── paths.py                         # Canonical repository, external solver, and data paths
 │   ├── orchestrator/                    # OptimizationOrchestrator, RichTUIMonitor, plotting, history_logger

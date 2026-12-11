@@ -2,7 +2,7 @@
 
 ## 1. High-Level Overview
 
-* **Module Name:** `src/aerodynamic_optimizer/simulation_engine/`
+* **Module Name:** `src/simulation_engine/`
 * **Primary Responsibility:** Acts as an orchestration wrapper to manage, compile, and execute parallel instances of the C++ CFD solver (*Fluidchen*) on separate CPU cores. It reads and manages workspace directories, validates file synchronization state to avoid redundant computational runs, and tracks multi-process execution progress dynamically on the console.
 * **Execution Environment:** Python.
 
@@ -83,8 +83,8 @@ The following Python code snippet demonstrates how to configure and instantiate 
 
 ```python
 from pathlib import Path
-from aerodynamic_optimizer.paths import FLUIDCHEN_BUILD_DIR, FLUIDCHEN_SOURCE_DIR
-from aerodynamic_optimizer.simulation_engine import (
+from src.paths import FLUIDCHEN_BUILD_DIR, FLUIDCHEN_SOURCE_DIR
+from src.simulation_engine import (
     FluidchenSolver,
     LocalWorkspaceManager,
     MinimalistConsolePrinter,

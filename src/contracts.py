@@ -1,4 +1,4 @@
-"""Shared data transfer contracts across aerodynamic_optimizer modules.
+"""Shared data transfer contracts across src modules.
 
 All contracts are pure dataclasses with zero dependency on PyTorch, CFD
 solvers, or UI frameworks, ensuring strictly acyclic module boundaries.

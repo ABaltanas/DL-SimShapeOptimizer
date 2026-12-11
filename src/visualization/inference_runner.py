@@ -11,24 +11,24 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import yaml
 
-from aerodynamic_optimizer.control_parameters_predictor import (
+from src.control_parameters_predictor import (
     CorrectionFactorToRadiusRangePredictor,
 )
-from aerodynamic_optimizer.orchestrator import OptimizationOrchestrator
-from aerodynamic_optimizer.paths import (
+from src.orchestrator import OptimizationOrchestrator
+from src.paths import (
     DEFAULT_INFERENCE_CASES_PATH,
     DEFAULT_WORKSPACE_DIR,
     PROJECT_ROOT,
     STUDIES_DIR,
 )
-from aerodynamic_optimizer.physics_coefficient_engine import get_physics_engine_for_study
-from aerodynamic_optimizer.simulation_engine import (
+from src.physics_coefficient_engine import get_physics_engine_for_study
+from src.simulation_engine import (
     ConsoleMonitor,
     LocalWorkspaceManager,
     SimulationEngine,
     get_solver_for_study,
 )
-from aerodynamic_optimizer.weights_optimizer import CMAESOptimizer
+from src.weights_optimizer import CMAESOptimizer
 
 from .inference_plots import (
     generate_interactive_html,

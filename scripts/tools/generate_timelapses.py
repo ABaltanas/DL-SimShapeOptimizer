@@ -8,7 +8,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from aerodynamic_optimizer.paths import PROJECT_ROOT, STUDIES_DIR
+from src.paths import PROJECT_ROOT, STUDIES_DIR
 
 BASE_DIR = str(STUDIES_DIR)
 

@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 
 
-from aerodynamic_optimizer.simulation_engine import (
+from src.simulation_engine import (
     BaseProgressPrinter,
     BaseSimulationSolver,
     FluidchenSolver,
@@ -178,7 +178,7 @@ class TestSimulationEngine(unittest.TestCase):
         dat_file.write_text("t_end 2.0\ndt_value 0.5\n")
         self.assertTrue(manager.is_out_of_sync(ws))
 
-    @patch("aerodynamic_optimizer.simulation_engine.simulation_engine.print")
+    @patch("src.simulation_engine.simulation_engine.print")
     def test_dry_run_check_all_simulations(self, mock_print):
         """Test check_all_simulations returns status map and prints diagnostic reports."""
         ws1 = self.tmp_path / "run_1"
@@ -216,7 +216,7 @@ class TestSimulationEngine(unittest.TestCase):
         # Solver run_simulation should not have been called
         solver.run_simulation.assert_not_called()
 
-    @patch("aerodynamic_optimizer.simulation_engine.solvers.fluidchen_solver.subprocess.run")
+    @patch("src.simulation_engine.solvers.fluidchen_solver.subprocess.run")
     def test_fluidchen_solver_build_and_run(self, mock_subprocess):
         """Verify FluidchenSolver build logic and subprocess call parameters."""
         build_dir = self.tmp_path / "build"
@@ -225,8 +225,8 @@ class TestSimulationEngine(unittest.TestCase):
 
         # 1. Test build compilation execution
         mock_subprocess.return_value.returncode = 0
-        with patch("aerodynamic_optimizer.simulation_engine.solvers.fluidchen_solver.Path.exists") as mock_exists, \
-             patch("aerodynamic_optimizer.simulation_engine.solvers.fluidchen_solver.os.access") as mock_access:
+        with patch("src.simulation_engine.solvers.fluidchen_solver.Path.exists") as mock_exists, \
+             patch("src.simulation_engine.solvers.fluidchen_solver.os.access") as mock_access:
             # Mock exists checking: first returns False (no executable), second/third return True
             mock_exists.side_effect = [False, True, True]
             mock_access.return_value = True

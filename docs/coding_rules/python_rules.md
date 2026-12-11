@@ -27,7 +27,7 @@ To automate code style enforcement and minimize diff noise, we use standard tool
 ### Suggested imports order:
 1. Standard library imports (e.g., `import os`, `import math`).
 2. Third-party library imports (e.g., `import numpy as np`, `import torch`).
-3. Local/application imports (e.g., `from src.aerodynamic_optimizer.geometry_engine import BezierCurve`).
+3. Local/application imports (e.g., `from src.geometry_engine import GeometryEngine`).
 
 ---
 

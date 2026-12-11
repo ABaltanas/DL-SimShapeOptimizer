@@ -63,7 +63,7 @@ class ConstantAreaDragCoefficientEvaluator(BaseCoefficientEvaluator):
 To use it, import it and specify the reference area (usually the scaled payload height):
 
 ```python
-from src.aerodynamic_optimizer.physics_coefficient_engine import (
+from src.physics_coefficient_engine import (
     PhysicsCoefficientEngine,
     CustomASCIIParser,
     ConstantAreaDragCoefficientEvaluator,

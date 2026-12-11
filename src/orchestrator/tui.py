@@ -8,8 +8,8 @@ from typing import List, Optional
 import numpy as np
 import torch
 
-from aerodynamic_optimizer.contracts import TrainingSnapshot
-from aerodynamic_optimizer.simulation_engine.interfaces import BaseTrainingMonitor
+from src.contracts import TrainingSnapshot
+from src.simulation_engine.interfaces import BaseTrainingMonitor
 
 
 class NullWriter:

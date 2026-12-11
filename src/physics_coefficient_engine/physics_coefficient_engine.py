@@ -1,6 +1,6 @@
 """Solver-agnostic aerodynamic drag coefficient evaluation engine.
 
-Consumes standardized :class:`~aerodynamic_optimizer.contracts.SimulationOutput`
+Consumes standardized :class:`~src.contracts.SimulationOutput`
 contracts produced by CFD solver wrappers (e.g. ``FluidchenSolver``, ``SU2Solver``).
 """
 
@@ -10,12 +10,12 @@ from typing import List, Optional, Union
 
 import numpy as np
 
-from aerodynamic_optimizer.contracts import FlowFrame, SimulationOutput
-from aerodynamic_optimizer.simulation_engine.interfaces import BaseSimulationSolver
-from aerodynamic_optimizer.simulation_engine.solvers.fluidchen_solver import (
+from src.contracts import FlowFrame, SimulationOutput
+from src.simulation_engine.interfaces import BaseSimulationSolver
+from src.simulation_engine.solvers.fluidchen_solver import (
     FluidchenSolver,
 )
-from aerodynamic_optimizer.simulation_engine.solvers.su2_solver import SU2Solver
+from src.simulation_engine.solvers.su2_solver import SU2Solver
 
 
 class PhysicsCoefficientEngine:

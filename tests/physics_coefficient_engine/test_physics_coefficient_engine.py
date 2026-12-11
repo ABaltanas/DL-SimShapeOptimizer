@@ -9,12 +9,12 @@ import unittest
 
 import numpy as np
 
-from aerodynamic_optimizer.contracts import FlowFrame, SimulationOutput
-from aerodynamic_optimizer.physics_coefficient_engine import (
+from src.contracts import FlowFrame, SimulationOutput
+from src.physics_coefficient_engine import (
     PhysicsCoefficientEngine,
     get_physics_engine_for_study,
 )
-from aerodynamic_optimizer.simulation_engine.solvers import (
+from src.simulation_engine.solvers import (
     FluidchenSolver,
     SU2Solver,
 )

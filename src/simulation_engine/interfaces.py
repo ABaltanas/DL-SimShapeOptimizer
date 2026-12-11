@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Union
 import numpy as np
 
-from aerodynamic_optimizer.contracts import SimulationOutput, TrainingSnapshot
+from src.contracts import SimulationOutput, TrainingSnapshot
 
 
 class BaseSimulationSolver(ABC):

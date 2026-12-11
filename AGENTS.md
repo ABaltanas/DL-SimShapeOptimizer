@@ -20,42 +20,41 @@ The system runs in two phases:
 DL-SimShapeOptimizer/
 ├── README.md                          # Project overview and quickstart CLI commands
 ├── AGENTS.md                          # Tracked repository guide for AI agents
-├── pyproject.toml                     # PEP 621 packaging (src/ layout), pytest, ruff (88 cols)
+├── pyproject.toml                     # PEP 621 packaging (`src` package), pytest, ruff (88 cols)
 ├── requirements.txt                   # Legacy pinned dependency snapshot
 ├── external/                          # External CFD solvers & binaries
 │   ├── fluidchen_cpp/                 # Git submodule (branch: ws2) — C++ Fluidchen solver
 │   └── su2_bin/                       # Gitignored local SU2 binaries target
-├── src/
-│   └── aerodynamic_optimizer/         # Installable Python package (`pip install -e ".[dev]"`)
-│       ├── contracts.py               # Pure dataclass contracts (DomainBounds, DesignCase, GeometryResult, FlowFrame, SimulationOutput, TrainingSnapshot)
-│       ├── paths.py                   # Canonical repository, external, and data paths
-│       ├── orchestrator/
-│       │   ├── orchestrator.py        # OptimizationOrchestrator
-│       │   ├── tui.py                 # RichTUIMonitor (BaseTrainingMonitor) + NullWriter
-│       │   ├── plotting.py            # Training geometry & KPI evolution plots
-│       │   └── history_logger.py      # geometries.json persistence
-│       ├── control_parameters_predictor/
-│       │   ├── predictor.py           # ControlParametersPredictor
-│       │   ├── correction_factor_predictor.py # CorrectionFactorToRadiusRangePredictor (delegates ray-casting to GeometryEngine)
-│       │   └── config.yaml
-│       ├── geometry_engine/
-│       │   └── geometry_engine.py     # Stateless/legacy GeometryEngine (compute_radial_bounds, build_fairing)
-│       ├── simulation_engine/
-│       │   ├── simulation_engine.py   # SimulationEngine + get_solver_for_study()
-│       │   ├── interfaces.py          # BaseSimulationSolver, BaseWorkspaceManager, BaseTrainingMonitor
-│       │   ├── workspace.py           # LocalWorkspaceManager (SHA-256 sync delegating to solver.has_valid_output)
-│       │   ├── printers.py            # ConsoleMonitor (BaseTrainingMonitor)
-│       │   └── solvers/
-│       │       ├── fluidchen_solver.py# FluidchenSolver (CMake build + .dat/.pgm + VTK read_results -> SimulationOutput)
-│       │       └── su2_solver.py      # SU2Solver (SU2_CFD lookup/download + .su2/.cfg + CSV read_results -> SimulationOutput)
-│       ├── physics_coefficient_engine/
-│       │   └── physics_coefficient_engine.py # Solver-agnostic PhysicsCoefficientEngine (compute_cd on SimulationOutput) + factory
-│       ├── weights_optimizer/
-│       │   └── cmaes_loop.py          # Pure-NumPy CMAESOptimizer (decoupled from PyTorch)
-│       └── visualization/
-│           ├── geometry_editor.py     # Interactive Matplotlib GeometryEditor & GeometryVisualizer
-│           ├── inference_plots.py     # ASCII, VTK flow PNG, physical PNG, interactive HTML viewer
-│           └── inference_runner.py    # run_single_inference, parse_input_value, extract_boundary_coords
+├── src/                               # Installable Python package (`pip install -e ".[dev]"`)
+│   ├── contracts.py                   # Pure dataclass contracts (DomainBounds, DesignCase, GeometryResult, FlowFrame, SimulationOutput, TrainingSnapshot)
+│   ├── paths.py                       # Canonical repository, external, and data paths
+│   ├── orchestrator/
+│   │   ├── orchestrator.py            # OptimizationOrchestrator
+│   │   ├── tui.py                     # RichTUIMonitor (BaseTrainingMonitor) + NullWriter
+│   │   ├── plotting.py                # Training geometry & KPI evolution plots
+│   │   └── history_logger.py          # geometries.json persistence
+│   ├── control_parameters_predictor/
+│   │   ├── predictor.py               # ControlParametersPredictor
+│   │   ├── correction_factor_predictor.py # CorrectionFactorToRadiusRangePredictor (delegates ray-casting to GeometryEngine)
+│   │   └── config.yaml
+│   ├── geometry_engine/
+│   │   └── geometry_engine.py         # Stateless/legacy GeometryEngine (compute_radial_bounds, build_fairing)
+│   ├── simulation_engine/
+│   │   ├── simulation_engine.py       # SimulationEngine + get_solver_for_study()
+│   │   ├── interfaces.py              # BaseSimulationSolver, BaseWorkspaceManager, BaseTrainingMonitor
+│   │   ├── workspace.py               # LocalWorkspaceManager (SHA-256 sync delegating to solver.has_valid_output)
+│   │   ├── printers.py                # ConsoleMonitor (BaseTrainingMonitor)
+│   │   └── solvers/
+│   │       ├── fluidchen_solver.py    # FluidchenSolver (CMake build + .dat/.pgm + VTK read_results -> SimulationOutput)
+│   │       └── su2_solver.py          # SU2Solver (SU2_CFD lookup/download + .su2/.cfg + CSV read_results -> SimulationOutput)
+│   ├── physics_coefficient_engine/
+│   │   └── physics_coefficient_engine.py # Solver-agnostic PhysicsCoefficientEngine (compute_cd on SimulationOutput) + factory
+│   ├── weights_optimizer/
+│   │   └── cmaes_loop.py              # Pure-NumPy CMAESOptimizer (decoupled from PyTorch)
+│   └── visualization/
+│       ├── geometry_editor.py         # Interactive Matplotlib GeometryEditor & GeometryVisualizer
+│       ├── inference_plots.py         # ASCII, VTK flow PNG, physical PNG, interactive HTML viewer
+│       └── inference_runner.py        # run_single_inference, parse_input_value, extract_boundary_coords
 ├── scripts/
 │   ├── train.py                       # Primary CLI: init (--create-standard), train, and resume studies
 │   ├── infer.py                       # Unified inference CLI (--interactive GUI or case ID / JSON batch)
@@ -106,7 +105,7 @@ DL-SimShapeOptimizer/
 
 The pipeline follows **Dependency Injection (DI)**: `OptimizationOrchestrator` receives pre-built `predictor`, `simulation_engine`, `physics_engine`, and `optimizer` instances. `SimulationEngine` likewise receives `solver`, `workspace_manager`, and `progress_printer` strategies.
 
-### 3.1. Orchestrator (`src/aerodynamic_optimizer/orchestrator/`)
+### 3.1. Orchestrator (`src/orchestrator/`)
 * **`OptimizationOrchestrator`** (`orchestrator.py`):
   * Enforces reproducibility on init and `train()` (`random`, `numpy`, `torch`, `torch.cuda` seeded with `self.seed`).
   * Discovers the simulation template (`*.cfg` or `*.dat`) in `study_dir/simulation/`, then `study_dir/`, then `workspace_base/`, and parses `self.domain_bounds` (`DomainBounds`).
@@ -116,7 +115,7 @@ The pipeline follows **Dependency Injection (DI)**: `OptimizationOrchestrator` r
   * **Workspace reuse**: Training reuses fixed directories `workspace_base/run_0 .. run_{M-1}`. Inference runs in `workspace_base/inference/run_0`.
 * **`RichTUIMonitor`** (`tui.py`, alias `RichTUIPrinter`): Implements `BaseTrainingMonitor` without holding any reference to `OptimizationOrchestrator`; renders live Rich panels solely from pushed `TrainingSnapshot` updates.
 
-### 3.2. Control Parameters Predictor (`src/aerodynamic_optimizer/control_parameters_predictor/`)
+### 3.2. Control Parameters Predictor (`src/control_parameters_predictor/`)
 * **`ControlParametersPredictor(torch.nn.Module)`** (`predictor.py`):
   * Configurable GNN + MLP loaded from `study_dir/config.yaml` (or `DEFAULT_CONFIG`).
   * `mode="learning"` allows weight updates/checkpoints; `mode="execution"` freezes parameters (`eval()`, `requires_grad=False`) and raises `PermissionError` on weight mutation or saving.
@@ -125,22 +124,22 @@ The pipeline follows **Dependency Injection (DI)**: `OptimizationOrchestrator` r
 * **`CorrectionFactorToRadiusRangePredictor`** (`correction_factor_predictor.py`):
   * Replaces trailing `ReLU` with `Sigmoid` and delegates ray-cast bounds $[r_{\min,i}, r_{\max,i}]$ to `GeometryEngine.compute_radial_bounds()`.
 
-### 3.3. Geometry Engine (`src/aerodynamic_optimizer/geometry_engine/geometry_engine.py`)
+### 3.3. Geometry Engine (`src/geometry_engine/geometry_engine.py`)
 * Operates in **stateless service mode** (`GeometryEngine(num_nodes=..., domain_bounds=...)` with `compute_radial_bounds()` and `build_fairing() -> GeometryResult`) as well as legacy per-case `.pgm`/array mode (`generate_geometry()`).
 * Enforces payload centroid inside `domain_mask`, ray-cast `r_max` with `0.8`-cell margin, Cardinal spline + `2x2` dilation, Boolean `OR` with `payload_mask`, and Boolean `AND` with `domain_mask`.
 
-### 3.4. Simulation Engine & Solvers (`src/aerodynamic_optimizer/simulation_engine/`)
+### 3.4. Simulation Engine & Solvers (`src/simulation_engine/`)
 * **`BaseSimulationSolver`** (`interfaces.py`): Declares `build_solver`, `run_simulation`, `parse_domain_bounds`, `prepare_case`, `get_progress`, `get_output_dir`, `get_case_file_pattern`, `has_valid_output`, `get_input_patterns`, and `read_results(...) -> SimulationOutput`.
 * **`SimulationEngine`** (`simulation_engine.py`): Uses `solver.get_case_file_pattern()` (`*.dat` or `*.cfg`), `BaseWorkspaceManager`, `BaseTrainingMonitor`, and `ProcessPoolExecutor` (solvers must remain module-level picklable). `get_solver_for_study(study_dir)` selects `SU2Solver` or `FluidchenSolver`.
 * **`LocalWorkspaceManager`** (`workspace.py`, implements `BaseWorkspaceManager`): Verifies SHA-256 hash of `input_patterns` and delegates output validation to `solver.has_valid_output(workspace_dir, case_file)`.
 * **`FluidchenSolver`** (`solvers/fluidchen_solver.py`): Defaults to `FLUIDCHEN_BUILD_DIR` / `FLUIDCHEN_SOURCE_DIR` under `external/fluidchen_cpp`; parses steady-state VTK snapshots into `SimulationOutput(flow_frames=...)`.
 * **`SU2Solver`** (`solvers/su2_solver.py`): Defaults local download target to `external/su2_bin`; parses `history.csv` steady-state tail into `SimulationOutput(cd_series=...)`.
 
-### 3.5. Physics Coefficient Engine (`src/aerodynamic_optimizer/physics_coefficient_engine/physics_coefficient_engine.py`)
+### 3.5. Physics Coefficient Engine (`src/physics_coefficient_engine/physics_coefficient_engine.py`)
 * **`PhysicsCoefficientEngine`**: Solver-agnostic drag calculator consuming `SimulationOutput` via `compute_cd()` (supports both `cd_series` and `flow_frames` with dynamic projected area or constant `ref_area`).
 * **`get_physics_engine_for_study(study_dir, evaluator_type, ref_area)`**: Auto-selects `SU2Solver` or `FluidchenSolver` and configures `ref_area`.
 
-### 3.6. Weights Optimizer (`src/aerodynamic_optimizer/weights_optimizer/cmaes_loop.py`)
+### 3.6. Weights Optimizer (`src/weights_optimizer/cmaes_loop.py`)
 * **`CMAESOptimizer`**: Pure-NumPy Ask-Evaluate-Tell loop over 1D `x0` vectors with `NaN`/`Inf` penalty trapping, completely decoupled from PyTorch (checkpointing owned by caller via `generation_callback`).
 
 ---
@@ -177,7 +176,7 @@ git submodule update --init --recursive
 .venv/bin/python -m pytest -m cfd -v
 ```
 
-* Tests live exclusively under `tests/`, import `aerodynamic_optimizer.*` via `pyproject.toml` (`pythonpath = ["src"]`), and isolate temporary files via `tempfile` / `tmp_path` without clobbering `tmp/run_workspaces/`.
+* Tests live exclusively under `tests/`, import `src.*` via `pyproject.toml` (`pythonpath = ["."]`), and isolate temporary files via `tempfile` / `tmp_path` without clobbering `tmp/run_workspaces/`.
 * Tutorial notebooks live under `notebooks/`.
 
 ---

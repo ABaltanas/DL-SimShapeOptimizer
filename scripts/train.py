@@ -11,25 +11,25 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from aerodynamic_optimizer.control_parameters_predictor import (
+from src.control_parameters_predictor import (
     ControlParametersPredictor,
     CorrectionFactorToRadiusRangePredictor,
 )
-from aerodynamic_optimizer.geometry_engine import GeometryEngine
-from aerodynamic_optimizer.orchestrator import OptimizationOrchestrator, RichTUIMonitor
-from aerodynamic_optimizer.paths import (
+from src.geometry_engine import GeometryEngine
+from src.orchestrator import OptimizationOrchestrator, RichTUIMonitor
+from src.paths import (
     DEFAULT_DAT_TEMPLATE,
     DEFAULT_TRAINING_CASES_PATH,
     DEFAULT_WORKSPACE_DIR,
     STUDIES_DIR,
 )
-from aerodynamic_optimizer.physics_coefficient_engine import get_physics_engine_for_study
-from aerodynamic_optimizer.simulation_engine import (
+from src.physics_coefficient_engine import get_physics_engine_for_study
+from src.simulation_engine import (
     LocalWorkspaceManager,
     SimulationEngine,
     get_solver_for_study,
 )
-from aerodynamic_optimizer.weights_optimizer import CMAESOptimizer
+from src.weights_optimizer import CMAESOptimizer
 
 
 def create_standard_study(study_path: Path) -> None:
